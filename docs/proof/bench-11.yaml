@@ -1,0 +1,53 @@
+schema_version: 2
+card: bench-11
+verdict: unproven
+unproven_reasons: [other, surviving-perturbation]
+unproven_reason_text: "Regression: tests/test_bench_validity.py ('a record that cannot be opened: refused, named') passes with the tests/eval/bench of 24a2fc25 and fails at HEAD."
+proof_level: full
+reviewed_at: 2027-01-01T06:38:00-03:00
+base_commit: 24a2fc25
+head_commit: 3f68cfc00c45ee91b08310de5a42e990fe151f9f   # last commit with code or tests: ba0600c0
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (table, records_digest, read_result, run_branches, clean, item_lines, argparse of clean)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-11 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 150 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-11.yaml:1-80 docs/pair-review/bench-11.yaml:1-10 docs/pair-review/bench-11.yaml:12-23 docs/pair-review/bench-11.yaml:25-26 docs/pair-review/bench-11.yaml:28-29 docs/pair-review/bench-11.yaml:31 docs/pair-review/bench-11.yaml:33-42 docs/pair-review/bench-11.yaml:44-49 docs/pair-review/bench-11.yaml:51-56 docs/pair-review/bench-11.yaml:58-65 docs/pair-review/bench-11.yaml:67-72 docs/pair-review/bench-11.yaml:74-75 docs/spec/bancada-de-medicao.md:174-178"
+        - "GREEN, throwaway worktree at 3f68cfc0: cepa-isolate -- tests/run-all.sh --quick bench_clean bench_table -> 30 of 30 files, 'tudo verde'. This selection does not include test_bench_validity.py."
+        - "REGRESSION, unperturbed HEAD: python3 tests/test_bench_validity.py -> 1 failure, 'a record that cannot be opened: refused, named': got 'bench: refused: PermissionError: [Errno 13] ... builds/<id>.json', want 'bench: refused: cannot read <path>: [Errno 13] ...'. With `git checkout 24a2fc25 -- tests/eval/bench` the same file passes that check with no failure. Cause: table() now calls records_digest() (p.read_bytes(), bare OSError) before any record is read through read_record(), which names the record."
+        - "88 manual breaks of the new statements, in copies inside the throwaway tree; the copies used by test_bench_clean.py had the scratch directory of bench and test pointed at a private directory. Baseline of the runner: clean 77 ok, 0 FAIL."
+        - "80 RED. Records digest: each of the six record patterns and two fixed files dropped, path dropped or reduced to the name, content dropped, constant digest. table: digest taken late, each condition of writing result.json, no write, wrong text, print before write. run_branches: env, return code, message, ref prefix, each part of the branch match but two (below). clean: refusals, id collection, repo check, exit codes, continue after a listing failure, branch -d and update-ref instead of -D, tree filter, reviewer tree, every output line."
+        - "The 7 breaks of item_lines and the one that discards its result survive test_bench_clean.py and test_bench_table.py, and are all RED in test_bench_validity.py (counted by the extra failures over its 1 failure at HEAD). The noise header break is RED in test_bench_noise.py."
+        - "SURVIVED, changes behaviour, rb-digits-star: r'-[0-9]+\\Z' -> r'-[0-9]*\\Z' in run_branches. A branch `bench/<id>-` (git accepts the name; the real command keeps it) would be deleted. No test has that name."
+        - "SURVIVED, changes behaviour, c-norepo-nocontinue: without the `continue` after 'not a git repository', a gone repo also gets a second line 'branches not listed: ...' on stderr. Exit code and branches are the same; no test compares the whole stderr."
+        - "SURVIVED, changes behaviour, a-required: without required=True on --run of clean, `bench clean` answers 'refused: TypeError' instead of the usage line. Exit 2 and nothing removed either way; no test runs clean without --run."
+        - "Equivalent, rb-suffix-only: ids are secrets.token_hex(4) (line 1379), with no '-', so re.sub returns an id unchanged and `short in ids` adds nothing."
+        - "Equivalent, c-ids-nofilter: the extra ids are whole file names such as '<id>.json.tmp'; no branch or tree of the bench has such a name."
+        - "Equivalent, d-isfile-exists: differs only if a directory stands at key.jsonl, excluded-paths.txt or a record name; nothing creates one."
+        - "Equivalent, d-no-sort: the list comes from fixed names and globs of an unchanged directory, which keep their order between two calls; sorted only guards against another file system."
+        - "Equivalent, c-no-sorted: only the order of the 'removed tree' lines, which neither spec nor README promises."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed hunk has at least one break that turns a test red (item_lines only through test_bench_validity.py)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "real command in a throwaway tree with a private scratch directory: result.json with a number as digest, null, NUL, 100000 nested '[' -> exit 2, nothing removed; missing run and no --run -> exit 2; branch bench/<id>- is kept. Unreadable record -> exit 2 with a bare PermissionError in table and clean (the L3 regression, not counted twice)."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "UNPROVEN. tests/test_bench_validity.py, which passes at base 24a2fc25, fails at HEAD, so the full suite cannot be green; the supervisor's quick selection did not include that file. Three smaller breaks also survive (hyphen-ended branch name, extra line for a gone repo, clean without --run). CS-11 itself (refuse before the result, remove only after, never a branch outside bench/) is load-bearing. Not run: full suite (supervisor), any real bench run."
