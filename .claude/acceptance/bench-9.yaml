@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-9
 card: bench-9
 status: complete
-diff: 4499b5ba..44904055
-audited_at: 2027-01-01T02:41:16-03:00
-audited_commit: 44904055f5ca7c3361a84ac030796fb9e6057256
+diff: 4499b5ba..8d305785
+audited_at: 2027-01-01T03:39:02-03:00
+audited_commit: 8d305785b90b9ba43d5089680b0bab938e68c5d6
 criteria:
   - id: CS-9a
     text: >
@@ -73,8 +73,9 @@ criteria:
       outputs is asserted in test_3_to_2_cheap; test_3_to_2_dear, with the same
       verdicts, asserts the cost and the decision lines.
 notes:
-  - "Run in the foreground at 44904055: tests/run-all.sh --quick bench_table bench_historical bench_validity -> 31 de 31, tudo verde. The runner prints one line per file, not the number of assertions. Full suite not run (belongs to the supervisor)."
+  - "Run in the foreground at 8d305785: tests/run-all.sh --quick bench_table bench_historical bench_validity -> 31 de 31, tudo verde. The runner prints one line per file, not the number of assertions. Full suite not run (belongs to the supervisor)."
   - "Red before the change was not executed. tests/test_bench_table.py is a new file and the base docstring of table said the measures and the decision were not there."
   - "Re-audit after 44904055: the first-pass cost of A cuts the bounces by round of the proof-reviewer. A scan of the local proof-reviewer transcripts (1820 files, counts only) found the marker rounds_of relies on, a user event of origin coordinator after a delivered report, 228 times."
+  - "Re-audit at 8d305785: tests/eval/bench is unchanged since 44904055; the added cases in test_bench_table and test_bench_historical remove no assertion (the one changed expectation is the diff size, +19 in 18 files to +20 in 19, for a new NOTES.MD fixture)."
   - "No mutants were run. No real run was read end to end: the local runs hold only the frozen list."
   - "Out of scope and not audited: blind read (bench-10), clean and result file (bench-11), --aggregate (bench-12)."
