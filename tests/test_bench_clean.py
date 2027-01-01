@@ -296,6 +296,7 @@ def test_written_during_the_table(tmp):
     with home_of(r), contextlib.redirect_stdout(io.StringIO()):
         module.table(argparse.Namespace(
             run="r1", seed=None, blind_read=None, blind_answers=None,
+            aggregate=False,
             noise=False))
     refused("written during the table", r.bench("clean"), "changed")
 

@@ -9,7 +9,7 @@
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
                      [--bounce] [--bounce-timeout SEC] [--no-redo]
     tests/eval/bench table --run <name> [--noise | --blind-answers <file>
-                     | --blind-read <folder> [--seed N]]
+                     | --blind-read <folder> [--seed N] | --aggregate]
     tests/eval/bench clean --run <name>
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
@@ -100,6 +100,18 @@ shuffled numbers, and `form.md`. The key (seed and, per number, arm, build and
 item) goes to `<home>/<run>/blind-read.json`, once per run. `table
 --blind-answers <form>` prints the table and, after it, the yes answers per arm;
 they are outside the decision rule.
+
+`table --aggregate` prints the only part of a run that may go to `docs/` (CS-12):
+the items of the list, counted, discarded and not finished, per arm of `ARMS` how
+many of the counted ones were proven at the first pass, and the decision, or how
+many items lack what keeps the rule from running. No item text or id, repo,
+commit, build, session, reason or arm outside `ARMS`. Same refusals as the table;
+it reads only the records, and writes nothing.
+
+Client data stays out of the Cepa repo: every command exits 2, writing nothing,
+when `<home>` or `<home>/<run>` resolves, symlinks followed, inside a tree of the
+repo of this script (its checkout, the main clone, any other worktree), and so
+does `table --blind-read` with such a folder.
 
 When the decision rule ran, `table` (the blind answers left out) writes the text
 it prints to `<home>/<run>/result.json`, with a digest of the records of the run
@@ -371,9 +383,31 @@ def excluded_paths(run_dir):
     return list(dict.fromkeys(named))
 
 
-def bench_home():
-    return Path(os.environ.get("CEPA_BENCH_HOME")
+def cepa_tree_of(path):
+    """The tree of the Cepa repo `path` is in (this checkout, the main clone or
+    another worktree), or None."""
+    trees = [CEPA]
+    if (CEPA / ".git").exists():  # a plain copy has only its own directory
+        p = git(CEPA, "worktree", "list", "--porcelain", env=plain_env())
+        if p.returncode:
+            raise Refused("cannot list the trees of the Cepa repo: "
+                          + p.stderr.strip())
+        trees += [Path(line.removeprefix("worktree "))
+                  for line in p.stdout.splitlines() if line.startswith("worktree ")]
+    return next((tree for tree in trees if within(path, tree)), None)
+
+
+def bench_home(run):
+    """The folder of the runs. Refused when it, or the folder of `run`, is in a
+    tree of the Cepa repo: what the bench writes there holds client data."""
+    home = Path(os.environ.get("CEPA_BENCH_HOME")
                 or Path.home() / ".claude" / "cepa-bench").resolve()
+    for path in (home, (home / run).resolve()):
+        tree = cepa_tree_of(path)
+        if tree:
+            raise Refused(f"{path} is inside a tree of the Cepa repo, {tree}: client "
+                          "data must not enter it; point CEPA_BENCH_HOME elsewhere")
+    return home
 
 
 def check_name(what, value):
@@ -642,7 +676,7 @@ def list_entry(repo, ident, attempts):
 
 
 def write_list(args):
-    home = bench_home()
+    home = bench_home(args.run)
     check_name("run name", args.run)
     path = home / args.run / "list.json"
     if os.path.lexists(path):
@@ -1874,7 +1908,7 @@ def build_request(items, run, item, name):
 
 
 def rebuild(args):
-    home = bench_home()
+    home = bench_home(args.run)
     if args.all:
         return rebuild_all(home, args)
     if args.item is None or args.config is None:
@@ -2086,7 +2120,7 @@ def find_claude():
 
 
 def judge(args):
-    home = bench_home()
+    home = bench_home(args.run)
     if args.bounce:
         return bounce_chain(home, args)
     record, repo, base, head = load_build(home, args.run, args.build_id)
@@ -2526,9 +2560,10 @@ def blind_read(home, args, items, found):
     if within(key, folder):
         raise Refused(f"the key would be inside {folder}: give a folder apart from "
                       "the bench home")
-    if within(folder, CEPA):
-        raise Refused(f"{folder} is inside this Cepa checkout: client code must not "
-                      "enter this repo")
+    tree = cepa_tree_of(folder)
+    if tree:
+        raise Refused(f"{folder} is inside this Cepa checkout or another tree of its "
+                      f"repo ({tree}): client code must not enter this repo")
     if folder.is_dir() and any(folder.iterdir()):
         raise Refused(f"{folder} is not empty")
     eligible, out = blind_candidates(home / args.run, items, found)
@@ -2609,13 +2644,37 @@ def blind_answers(root, path):
             for arm in ARMS}
 
 
+def aggregate_lines(root, items, found):
+    """What of the table may go to `docs/` (CS-12): counts and arithmetic. No
+    item, repo, commit, build or reason, and no arm outside `ARMS`, whose name is
+    free text."""
+    counted, lost, proven = 0, 0, dict.fromkeys(ARMS, 0)
+    for entry in items:
+        if discarded(found, entry["id"]):
+            lost += 1
+            continue
+        made = {arm: arm_state(found, entry["id"], arm)[0] for arm in ARMS}
+        if not all(made.values()):
+            continue
+        counted += 1
+        for arm in ARMS:
+            proven[arm] += made[arm]["judgment"].get("verdict") == "proven"
+    return [
+        "aggregate of the run: counts and arithmetic only, no client data",
+        f"items in the list: {len(items)}", f"counted: {counted}",
+        f"discarded: {lost}", f"not finished: {len(items) - counted - lost}",
+        *(f"{arm}: proven at the first pass: {passed} of {counted}"
+          for arm, passed in proven.items()),
+        *decision(root, items, found, aggregate=True)]
+
+
 def table(args):
     """The gate on the judge's version, then the noise step, or the first pass of
     each item and arm, their measures and the decision of CS-9; or the blind read
-    of CS-10, drawn or added after the table."""
+    of CS-10, drawn or added after the table; or the aggregate of CS-12."""
     if args.seed is not None and args.blind_read is None:
         raise Refused("--seed goes with --blind-read")
-    home = bench_home()
+    home = bench_home(args.run)
     items = frozen_list(home, args.run)["items"]
     root = home / args.run / "judgments"
     # Before any record is read: one written meanwhile must change it.
@@ -2636,6 +2695,9 @@ def table(args):
     if args.noise:
         tell(lines[0], "stdout")
         say_noise(noise_step(items, found, args.run))
+        return 0
+    if args.aggregate:
+        tell("\n".join(aggregate_lines(home / args.run, items, found)), "stdout")
         return 0
     arms = list(dict.fromkeys(c["config"] for c in found))
     decided = []
@@ -2711,7 +2773,7 @@ def run_branches(repo, ids):
 def clean(args):
     """CS-11: once the result is written, removes the branches and the leftover
     trees of the run."""
-    home = bench_home()
+    home = bench_home(args.run)
     items = frozen_list(home, args.run)["items"]
     root = home / args.run
     said = read_result(root / "result.json")
@@ -2954,7 +3016,8 @@ def measures(root, items, arms, found, excluded):
 
 def first_passes(root, items, found):
     """([{arm of `ARMS`: (proven at the first pass, its cost in hundredths)} of
-    each counted item], what keeps the rule from running)."""
+    each counted item], what keeps the rule from running: (item or None, what)
+    each)."""
     counted, missing = [], []
     for entry in items:
         item = entry["id"]
@@ -2964,21 +3027,21 @@ def first_passes(root, items, found):
         for arm in ARMS:
             made, what = arm_state(found, item, arm)
             if not made:
-                missing.append(f"item {item}: {arm} lacks {what}")
+                missing.append((item, f"{arm} lacks {what}"))
                 continue
             record = read_record(root / "builds" / f"{made['build']}.json")
             cost = record.get("first_pass_weighted_tokens" if arm == HISTORICAL
                               else "weighted_tokens")
             if figure(cost) == "unknown":
-                missing.append(
-                    f"item {item}: {arm} lacks the cost of its first pass (a record "
-                    "made before `table` had the rule: rebuild it in another run)")
+                missing.append((item, (
+                    f"{arm} lacks the cost of its first pass (a record made before "
+                    "`table` had the rule: rebuild it in another run)")))
                 continue
             # Whole hundredths: the sums and the cut of 70% stay exact.
             mine[arm] = made["judgment"].get("verdict") == "proven", round(cost * 100)
         counted.append(mine)
     if not counted:
-        missing.append("no counted item")
+        missing.append((None, "no counted item"))
     return counted, missing
 
 
@@ -3013,12 +3076,20 @@ def compare(counted, other):
         f"  {row}"]
 
 
-def decision(root, items, found):
-    """The lines of the decision, or of what keeps the rule from running."""
+def decision(root, items, found, aggregate=False):
+    """The lines of the decision, or of what keeps the rule from running: item by
+    item, or for the `aggregate` how many items lack each thing."""
     counted, missing = first_passes(root, items, found)
     if missing:
+        if aggregate:
+            told = collections.Counter(what for item, what in missing if item)
+            lacks = [*(f"{what}: {n} item(s)" for what, n in told.items()),
+                     *(what for item, what in missing if not item)]
+        else:
+            lacks = [f"item {item}: {what}" if item else what
+                     for item, what in missing]
         return ["decision (section 8.4, first pass only):", "no decision:",
-                *(f"  - {what}" for what in missing)]
+                *(f"  - {what}" for what in lacks)]
     solo, bare = (sum(c[arm][0] for c in counted) for arm in (NOISE_ARM, ARMS[2]))
     said = ("C is proven at first pass on as many items as B or more: recorded as "
             "the first measured answer to \"does Cepa's build flow pay beyond its "
@@ -3091,6 +3162,9 @@ def main():
     mode.add_argument("--blind-answers", metavar="FILE",
                       help="add the answers of the filled form to the table, "
                            "outside the decision")
+    mode.add_argument("--aggregate", action="store_true",
+                      help="print only what may go to docs/: counts, arithmetic and "
+                           "decision, nothing of the client")
     p.add_argument("--seed", type=int,
                    help="seed of the draw of --blind-read (default: a random one, "
                         "kept in the key)")

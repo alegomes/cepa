@@ -361,8 +361,37 @@ is shown. Then the number of items counted and, per arm, how many were proven at
 the first pass. Last, the measures of each item and arm and the decision of section 8.4
 of `docs/strategy-is-cepa-worth-it.md`, or what keeps the rule from running.
 
-`--noise`, `--blind-read` and `--blind-answers` exclude each other, and all three
-are refused on mixed judge versions.
+`--noise`, `--blind-read`, `--blind-answers` and `--aggregate` exclude each other,
+and all four are refused on mixed judge versions.
+
+### The aggregate, for `docs/`
+
+Everything the bench records holds client data. `bench table --run <name>
+--aggregate` prints the only part of it that may go to `docs/`:
+
+- how many items the list has, and how many are counted, discarded and not
+  finished;
+- for `historical`, `build-solo` and `no-cepa`, how many counted items were proven
+  at the first pass;
+- the decision of section 8.4 with its arithmetic, the same lines as the table;
+  or, when the rule cannot run, how many items lack each thing.
+
+It prints no item text or id, repo name or path, commit, branch, build id,
+session or discard reason, and no configuration outside those three, whose name
+is free text. Such a configuration does not change the counts either, except that
+an item it got discarded is discarded. It refuses what the table refuses, writes
+nothing (no `result.json`) and reads only the records, so it still works after
+`bench clean`.
+
+## Bench: client data stays out of this repo
+
+Every command exits 2, writing nothing, when `CEPA_BENCH_HOME` (or its default),
+or the folder of the run inside it, resolves with symlinks followed inside a tree
+of the Cepa repo: the checkout of the script, the main clone or any other
+worktree (`git worktree list`). `table --blind-read <folder>` refuses such a
+folder the same way. Only those two paths are checked: a symlink planted deeper
+in the run folder is followed, and a build or judge session writes wherever its
+own command and permissions let it.
 
 ### The blind read
 
@@ -372,7 +401,7 @@ discarded, with the first pass judged in `historical`, `build-solo` and
 `no-cepa`, and the three diffs obtainable. An item is left out, and said so, when
 one of its diffs or its item text contains `build-hex` or the name of a
 configuration of the run's key. The folder (new or empty, one that does not hold
-the key, outside this checkout) gets `1.diff` to `12.diff`, the three arms of the 4 items in
+the key, outside every tree of the Cepa repo) gets `1.diff` to `12.diff`, the three arms of the 4 items in
 shuffled order, and `form.md` with what was asked and an `answer:` line per diff.
 A diff is `base..head` of the build, excluded paths left out, as plain git writes
 it whatever the git configuration says. The key (seed and, per number, arm, build
