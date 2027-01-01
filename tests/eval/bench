@@ -2687,8 +2687,11 @@ def read_result(path):
 
 def run_branches(repo, ids):
     """(the branches `bench/<id>` and `bench/<id>-<n>` of `ids` in `repo`, the
-    other ones under `bench/`)."""
-    p = git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/bench/")
+    other ones under `bench/`). Refused, in git's words, when git cannot list."""
+    p = git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/bench/",
+            env=plain_env())
+    if p.returncode:
+        raise Refused(" ".join(p.stderr.split()))
     mine, others = [], []
     for ref in p.stdout.splitlines():
         name = ref.removeprefix("refs/heads/")
@@ -2716,15 +2719,20 @@ def clean(args):
            if p.is_dir() or p.suffix == ".json"}
     code = 0
     for repo in dict.fromkeys(entry["repo"] for entry in items):
-        if git(repo, "rev-parse", "--git-dir").returncode:
+        if git(repo, "rev-parse", "--git-dir", env=plain_env()).returncode:
             tell(f"{repo}: not a git repository, nothing removed there")
             code = 1
             continue
-        mine, others = run_branches(repo, ids)
+        try:
+            mine, others = run_branches(repo, ids)
+        except Refused as e:
+            tell(f"{repo}: branches not listed: {e}")
+            code = 1
+            continue
         removed = []
         for name in mine:
             # Not `update-ref -d`: it follows a symref and takes a checked-out one.
-            p = git(repo, "branch", "-D", name)
+            p = git(repo, "branch", "-D", name, env=plain_env())
             if p.returncode:
                 tell(f"{repo}: {name} not deleted: {' '.join(p.stderr.split())}")
                 code = 1

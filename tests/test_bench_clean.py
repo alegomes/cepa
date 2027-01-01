@@ -76,11 +76,11 @@ class Bench(Run):
         if fill:
             self.fill([(Y, Y, Y)])
 
-    def bench(self, *args):
+    def bench(self, *args, **env):
         return subprocess.run(
             [sys.executable, str(BENCH), *args, "--run", "r1"],
             env={**os.environ, "CEPA_BENCH_HOME": str(self.root),
-                 "CEPA_TELEMETRY_DIR": str(self.root / "telemetry")},
+                 "CEPA_TELEMETRY_DIR": str(self.root / "telemetry"), **env},
             capture_output=True, text=True, timeout=90)
 
     def relist(self, *repos):
@@ -358,6 +358,49 @@ def test_repos(tmp):
     r.table()
     r.relist(lost)
     cleaned("a gone repo alone", r.bench("clean"), 1)
+
+
+def test_listing_fails(tmp):
+    r = Bench(tmp)
+    one = r.ids[0]
+    second = repo_in(tmp)
+    branch(r.repo, f"bench/{one}")
+    branch(second, f"bench/{one}")
+    r.table()
+    r.relist(r.repo, second)
+    # `rev-parse --git-dir` still passes: only the listing of the refs fails.
+    (r.repo / ".git/packed-refs").write_text("broken\n")
+    p = r.bench("clean")
+    cleaned("listing fails", p, 1)
+    check("listing fails: reported in git's words",
+          f"{r.repo}: branches not listed: fatal: " in p.stderr
+          and "packed-refs" in p.stderr, p.stderr)
+    equal("listing fails: not said to be none, the next repo is cleaned",
+          p.stdout.split("\n"), [f"{second}: removed bench/{one}", ""])
+    check("listing fails: the branch stays",
+          (r.repo / f".git/refs/heads/bench/{one}").is_file(), str(r.repo))
+
+
+def test_git_of_the_caller(tmp):
+    """GIT_DIR of the caller, as inside a git hook, moves no git call."""
+    r = Bench(tmp)
+    one, two = r.ids[:2]
+    other, plain = repo_in(tmp), Path(tempfile.mkdtemp(dir=tmp))
+    branch(r.repo, f"bench/{one}", f"bench/{two}")
+    # One of the two names only: a listing or a delete made here is seen.
+    branch(other, f"bench/{one}")
+    r.table()
+    r.relist(plain, r.repo)
+    p = r.bench("clean", GIT_DIR=str(other / ".git"))
+    cleaned("GIT_DIR set", p, 1)
+    check("GIT_DIR set: a directory that is no repo is said so",
+          f"{plain}: not a git repository, nothing removed there" in p.stderr,
+          p.stderr)
+    equal("GIT_DIR set: the listed repo is cleaned", branches(r.repo), ["main"])
+    equal("GIT_DIR set: the other repo is left alone", branches(other),
+          [f"bench/{one}", "main"])
+    equal("GIT_DIR set: what is said", p.stdout.split("\n"),
+          [f"{r.repo}: removed bench/{one}, bench/{two}", ""])
 
 
 def test_left_behind(tmp):
