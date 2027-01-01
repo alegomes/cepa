@@ -371,8 +371,8 @@ read of anonymous diffs and prints no table. It draws 4 items among those not
 discarded, with the first pass judged in `historical`, `build-solo` and
 `no-cepa`, and the three diffs obtainable. An item is left out, and said so, when
 one of its diffs or its item text contains `build-hex` or the name of a
-configuration of the run's key. The folder (new or empty, outside the bench home
-and this checkout) gets `1.diff` to `12.diff`, the three arms of the 4 items in
+configuration of the run's key. The folder (new or empty, one that does not hold
+the key, outside this checkout) gets `1.diff` to `12.diff`, the three arms of the 4 items in
 shuffled order, and `form.md` with what was asked and an `answer:` line per diff.
 A diff is `base..head` of the build, excluded paths left out, as plain git writes
 it whatever the git configuration says. The key (seed and, per number, arm, build
