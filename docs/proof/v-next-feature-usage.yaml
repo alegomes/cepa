@@ -1,14 +1,10 @@
 schema_version: 2
 card: v-next-feature-usage
-verdict: unproven
-unproven_reasons:
-  - surviving-perturbation
-  - vacuous-test
-  - uncovered-line
+verdict: needs-human
 proof_level: full
-reviewed_at: 2027-01-01T09:24:11-03:00
+reviewed_at: 2027-01-01T09:48:00-03:00
 base_commit: 11d25641
-head_commit: 13f04d1a
+head_commit: a33fde98   # last commit with code or tests: fcb6bfee
 issue_type: Feature
 scope:
   changed_classes:
@@ -27,40 +23,35 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
-      run: "146 hand breaks, each in its own copy of a throwaway worktree at 13f04d1a, fake claude first in PATH and empty HOME, under cepa-isolate: tests/run-all.sh features_usage. Unbroken copy rc=0; 93 red (rc=1); 53 survived (rc=0), of which 9 change no behaviour and 44 are missing cases."
+      status: pass
+      run: "Throwaway worktree at a33fde98, one copy per break, whole harness under cepa-isolate, fake claude first in PATH and empty HOME: tests/run-all.sh features_usage. Unbroken copy rc=0. 74 hand breaks: 69 rc=1, 5 rc=0 (none shows up in normal use, below), 0 NOAPPLY, 0 timeout; fake claude never called."
       results:
-        - "cepa mutate v-next-feature-usage --queue proxima-versao-fase-1 (at 13f04d1a) -> 40 breaks, 39 killed, 1 survived, 0 timeout, 875 lines not_mutated."
-        - "M1 survived (bin/features-index.py:32, '\"harness_needs\"' -> '\"\"'): the mutated constant is not changed by this diff (the line only gained \"measure\"). Hand break i-req, removing \"measure\" from REQUIRED, is red."
-        - "not_mutated, bin/features-usage.py (every range in the .mutants.yaml, 2-336, no-operator and over-cap) and bin/features-index.py (13-14 19 56 60 64 68 72 78-79 107-135 145-148 177-179): broken by hand, results below. Docstring and comment lines change no behaviour."
-        - "not_mutated, data and records that no code path of the command depends on beyond what test_real_sheets and the command's own validation read: .claude/acceptance/v-next-feature-usage.yaml, docs/pair-review/v-next-feature-usage.yaml, docs/next-major-version.md (20, 268-300), docs/features/README.md (7 13 53 64 72 92), docs/features/usage/2027-01-01.md (generated output). The measure/measured_in lines and notes of the 72 sheets in docs/features are data: their shape is asserted by test_real_sheets; no test reads their measured_in line."
-        - "SURVIVED gap G1, crash path untested (features-usage.py:218): u-row-used0 (use 0 with the benefit part of it would divide by zero), u-row-gotnone (benefit not measured or never recorded would crash)."
-        - "SURVIVED gap G2, the plain invocation is untested (features-usage.py:302-303, 310): u-a-runsroot, u-a-root, u-a-ledger-default. All three defaults can be replaced by a wrong path."
-        - "SURVIVED gap G3, 'recorded since' can name the wrong day (features-usage.py:81, 84, 175): u-firstshape (last record read instead of oldest), u-firstagent, u-r-seen (newest instead of oldest of the listed events without fields)."
-        - "SURVIVED gap G4, share silently dropped (features-usage.py:148, 150): u-w-gt (same min on both sides), u-w-eq (benefit keeps a subset of the values of the use)."
-        - "SURVIVED gap G5, session count (features-usage.py:83, 131-132): u-c-sessao (records without sessao count as one session), u-c-agdict, u-agents-dict (por_agente that is not a mapping)."
-        - "SURVIVED gap G6, validation: i-names-any (event list with a non-name accepted), i-wv-float (decimal where value refused), i-wv-any, i-sp-where-key, i-cn-sorted (same values in another order are no longer 'the same count'), i-pr-root (measured_in resolved against the current folder), i-pr-isfile (a folder accepted as a table), u-l-nextver, u-l-idkey, u-l-firstbad, u-l-trace."
-        - "SURVIVED gap G7, input handling: u-errors-replace (non UTF-8 byte), u-except-overflow, u-ts-naive (timestamp without zone), u-blank (whitespace-only line), u-repo-order (a run record with its own repo field must not override the folder), u-glob-tel, u-glob-runs, u-a-tablename (a non-dated .md in usage/ becomes the pointer)."
-        - "SURVIVED gap G8, table text: u-r-thousand, u-r-missing-agent, u-r-absent-sorted, u-d-notmeasured, u-row-link (link from the table to the sheet), u-rn-title, u-rn-nfiles, u-rn-runslabel, u-rn-legend0, u-rn-emptygroup, u-rn-sortnext, u-files."
-        - "SURVIVED, no behaviour change (9): u-ts-z (Python >= 3.11 reads Z), u-glob-sorted (order not used), u-rn-sortid (sheets already sorted by id, stable sort), u-pt-split (same split), u-pt-same (same bytes written), u-a-mkdir (parent always exists), u-pt-count (needs two measured_in lines in one header), u-c-distsort (needs mapping values), i-rd-sorted (glob already ordered here). The badly written u-pt-split was replaced by a truncating split -> red."
-        - "RED (93): every other break, among them the wego- filter, UTC day of telemetry, both empty-ledger refusals, where/min/distinct/is_part_of, field dating, measure validation (keys, sources, note), and five model/network insertions (claude through subprocess and os.system, socket, git, swallowed urlopen)."
-        - "u-runday-utc is red in this machine's zone (UTC-3); in a UTC zone the same break would survive."
+        - "cepa mutate v-next-feature-usage --queue proxima-versao-fase-1 (at a33fde98) -> 40 breaks, 40 killed, 0 survived, 0 timeout, 943 lines not_mutated."
+        - "First proof survivors, all 44 plus M1 re-applied, all RED with a named failing case: G1 u-row-used0 u-row-gotnone; G2 u-a-runsroot u-a-root u-a-ledger-default ('default root, runs root and ledger'); G3 u-firstshape u-firstagent u-r-seen; G4 u-w-gt u-w-eq; G5 u-c-sessao u-c-agdict u-agents-dict; G6 i-names-any i-wv-float i-wv-any i-sp-where-key i-cn-sorted i-pr-root i-pr-isfile u-l-nextver u-l-idkey u-l-firstbad u-l-trace; G7 u-errors-replace u-except-overflow u-ts-naive u-blank u-repo-order u-glob-tel u-glob-runs u-a-tablename; G8 u-r-thousand u-r-missing-agent u-r-absent-sorted u-d-notmeasured u-row-link u-rn-title u-rn-nfiles u-rn-runslabel u-rn-legend0 u-rn-emptygroup u-rn-sortnext u-files; M1. The breaks were rewritten from their ids and descriptions; the first proof did not store their text."
+        - "Lines changed since 13f04d1a, RED: n-check-off n-refuse-skip n-msg-noname n-yamlerr n-block-old n-block-noblank n-block-nocomment n-block-nocr n-block-nospace n-cut-zero n-eol-lf n-eol-crlf n-pointer-dot n-split n-order-table n-order-sheets n-refuse-rc0 n-days-off n-days-big n-recursion n-sessao-nostr n-sessao-noempty n-newest-min n-dryrun-writes."
+        - "SURVIVED n-check-presence (features-usage.py:300, full header comparison -> only 'measured_in' present): NOT equivalent. A hand-wrapped pointer ('measured_in:' with the value on the next line) is refused at HEAD and, with the break, written as 'measured_in: <table>\\n  old' (verified on pointed()). No case has a header that parses, holds measured_in and differs. Not reachable by the command's own output (one line); bin/features-index.py would then report the table as missing."
+        - "SURVIVED n-check-value (features-usage.py:300, -> only the measured_in value compared): differs only when another key changes while measured_in stays right, which needs a 'measured_in:' line at column 0 inside a multi-line quoted value. Nobody meets it."
+        - "SURVIVED n-block-notab (features-usage.py:294, tab dropped from the block continuation class): only a tab-only line inside measure; the sheet would be refused, not damaged. Not in normal use."
+        - "SURVIVED n-sub-all (features-usage.py:288, count=1 -> all): only a header with two 'measured_in:' lines. Not in normal use."
+        - "SURVIVED n-days-ge (features-usage.py:318, '>' -> '>='): only a window starting exactly on 0001-01-01. Equivalent in practice."
+        - "not_mutated, bin/features-usage.py (2-348, no-operator and over-cap) and bin/features-index.py (13-14 19 56 60 64 68 72 78-79 107-135 145-148 177-179): code lines broken by hand in this round (above) and in the first round (93 RED there, over code unchanged since, except the hunks re-broken above); docstring and comment lines change no behaviour. The 9 no-behaviour survivors of the first round stand, their lines unchanged."
+        - "not_mutated, records and data that change no behaviour of the code: .claude/acceptance/v-next-feature-usage.yaml:1-81, docs/pair-review/v-next-feature-usage.yaml:1-31, docs/proof/v-next-feature-usage.yaml:1-66, docs/next-major-version.md (20, 268-300), docs/features/README.md (7 13 53 64 72 92), docs/features/usage/2027-01-01.md (generated output), and the measure/measured_in lines and notes of the sheets in docs/features/*.md (advisors-panel through wrap-up, as listed in the .mutants.yaml): shape asserted by test_real_sheets; the command run over a copy of the 72 real sheets changes only the pointer."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "bin/features-usage.py:302-303"
-      - "bin/features-usage.py:310"
-    run: "no coverage tool; the defaults of --runs-root, --root and the ledger folder are executed by no test (breaks u-a-runsroot, u-a-root, u-a-ledger-default stay green)."
+    uncovered_lines: []
+    run: "no coverage tool; the defaults of --runs-root, --root and the ledger folder, uncovered in the first proof, are now executed by test_defaults (u-a-runsroot, u-a-root, u-a-ledger-default RED)."
   l4_adversarial_input:
     status: findings
     reason: ""
     findings:
-      - id: v-next-feature-usage/measured-in-splits-measure-block
-        summary: "Reproduced at 13f04d1a: a sheet whose measure block holds a blank line or an unindented comment is accepted, the command exits 0 and writes measured_in in the middle of the block (features-usage.py:291); the sheet is left broken and the next run refuses it."
-      - id: v-next-feature-usage/tracebacks-on-odd-input
-        summary: "--days 1000000 -> OverflowError traceback; a telemetry line of 100000 '[' -> RecursionError; a list in sessao -> TypeError. Nothing is written in these cases."
-    run: "real command under cepa-isolate on temporary sheets and ledger. Also tried: flow-style measure (ok, two runs), non UTF-8 byte (ok)."
+      - id: v-next-feature-usage/cr-only-sheet-grows-pointer
+        summary: "A sheet with CR-only line endings (classic Mac) is accepted, and each rerun changes it again: POINTER and the block regex only see lines ended by LF."
+      - id: v-next-feature-usage/os-errors-raw-traceback
+        summary: "A read-only sheet b: PermissionError traceback after the table and sheet a were already written. A folder named events-x.jsonl, or a file named docs/features/usage: traceback, nothing written."
+      - id: v-next-feature-usage/non-text-id-traceback
+        summary: "A sheet with 'id: 7' next to a text id: TypeError traceback when sorting rows (features-usage.py render); nothing written."
+    run: "real command under cepa-isolate over temporary sheets and ledger. Fixed since 13f04d1a, reproduced there and gone at a33fde98: blank line or column-0 comment in measure (old: run1 rc=0, run2 refuses the broken sheet; now both rc=0), --days 1000000 (now rc=2), 100000 '[' line and list in sessao (now rc=0). Clean refusals or correct runs: bad --until/--days, missing --root, ledger is a file, non UTF-8, BOM, --- in header values, unusual measured_in forms, header end marker, block scalar, anchors, odd ledger lines. Known before: note accepts \\r; --dry-run skips the header check."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN. The core counting, the wego- filter, the empty-ledger refusal and the no-model rule are load-bearing, but 44 breaks of changed behaviour leave tests/test_features_usage.py green, and the command can corrupt a sheet. Not run: full suite (supervisor); the command on the real ledger."
+routing_reason: "NEEDS-HUMAN only because of three adversarial findings on inputs nobody produces in normal use; recommended decision: accept all three. The defect and the 44 missing cases of the first proof are closed. Waiver proposals were NOT recorded (the proof-reviewer lane does not write .claude/waivers). Not run: full suite (supervisor), the command on the real ledger."
