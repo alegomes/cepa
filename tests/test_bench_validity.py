@@ -306,6 +306,36 @@ def test_invalid_judgings_after_a_valid_one(tmp):
          judged_line(w, ident, 4))
 
 
+def test_judgings_in_number_order(tmp):
+    """Folder 10 comes after folder 2, whatever order the file system lists them
+    in: by name 10 comes first, and APFS puts 11 and 16 before 10 and 2 after."""
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    w.jdir(ident, 1).mkdir(parents=True)  # a judging that was interrupted
+    w.next_judgings({"proof": BAD})
+    said("number order: the invalid judging in folder 2",
+         w.judge(ident, "--no-redo"), 1,
+         judged_line(w, ident, 2, "None", "INVALID"),
+         f"  - {BAD_WHY.format(ident)}", deferred_judgment("--no-redo"))
+    for n in range(3, 10):
+        w.jdir(ident, n).mkdir()  # interrupted too
+    said("number order: the valid judging in folder 10", w.judge(ident), 0,
+         judged_line(w, ident, 10))
+    for n in (11, 16):
+        for gap in range(len(list(w.jdir(ident, 1).parent.iterdir())) + 1, n):
+            w.jdir(ident, gap).mkdir()
+        w.next_judgings({"proof": BAD})
+        said(f"number order: a later invalid judging in folder {n}",
+             w.judge(ident), 1, judged_line(w, ident, n, "None", "INVALID"),
+             f"  - {BAD_WHY.format(ident)}")
+    said("number order: the table counts the one before the valid", w.table(), 0,
+         HEADER.format(1),
+         "item IT-1: counted",
+         "  - toy: proven, redos=1",
+         "counted: 1 of 1 item(s)",
+         "toy: proven at the first pass: 1 of 1")
+
+
 def test_shared_budget(tmp):
     """An invalid build, a valid redo, an invalid judgment: discarded."""
     w = Redo(tmp)
@@ -363,6 +393,13 @@ def test_usage_limit_of_a_build(tmp):
              build_line(w, second), *(f"  - {r}" for r in reasons), gone())
         equal(f"{how}: redo_of", w.record_of(second)["redo_of"], first)
         equal(f"{how}: two launches in all", w.builds_made(), 2)
+        said(f"{how}: the table shows every reason of each build", w.table(), 0,
+             "0 valid judgment(s)",
+             "item IT-1: discarded, out of every arm (toy): invalid twice in toy",
+             f"  - build: {'; '.join(reasons)}",
+             f"  - build: {'; '.join(reasons)}",
+             "counted: 0 of 1 item(s)",
+             "toy: proven at the first pass: 0 of 0")
 
     # Not the wall: redone at once.
     for name, event in (
@@ -773,6 +810,26 @@ def test_two_constructions(tmp):
     equal("a later construction invalid twice discards the item",
           w.table().stdout.split("\n")[1],
           "item IT-1: discarded, out of every arm (toy): invalid twice in toy")
+
+
+def test_redone_build_not_judged(tmp):
+    """The invalidity of its build is no judgment to redo."""
+    w = Redo(tmp, items=("IT-1", "IT-2"))
+    w.next_builds({"rc": 3})
+    p = w.rebuild()
+    first, second = w.ids()
+    said("redone build: the redo is valid", p, 0,
+         build_line(w, first), f"  - {EXIT}", build_line(w, second, "valid"))
+    w.build(item="IT-2")
+    said("redone build, not judged: the judgment is what is missing",
+         w.table(), 0,
+         HEADER.format(1),
+         "item IT-1: not finished",
+         "  - toy: missing the judgment",
+         "item IT-2: counted",
+         "  - toy: proven, redos=0",
+         "counted: 1 of 2 item(s)",
+         "toy: proven at the first pass: 1 of 1")
 
 
 def test_not_finished(tmp):
