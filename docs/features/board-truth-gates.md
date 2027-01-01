@@ -20,7 +20,7 @@ pieces:
   - <project>/board-flow.yaml (per project, maps transition numbers to status names)
 harness_needs: [refuse a tracker call before it runs, read the text of a comment before it is posted, read the git history]
 next_version: keep
-next_version_note: Destination confirmed by the owner on 2026-12-30. Both ride on the Jira plugin (Second for Pi) and have no refusal count. Count refusals first. One known false positive is recorded in BACKLOG.md.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Both ride on the Jira plugin (Second for Pi) and their refusals are recorded since 2026-12-30. Count them first. One known false positive is recorded in BACKLOG.md.
 ---
 ## How it works
 

@@ -23,7 +23,7 @@ pieces:
   - docs/handoff.md
 harness_needs: [run a script when the agent finishes a turn, inject text at session start, refuse a file write before it runs]
 next_version: keep
-next_version_note: First stage on Pi (intent, handoff, reports). Refusals by the gate that demands the origin sentence are not recorded.
+next_version_note: First stage on Pi (intent, handoff, reports). Refusals by the gate that demands the origin sentence were not recorded in the window of the hand reading, they are recorded since 2026-12-30.
 ---
 ## How it works
 

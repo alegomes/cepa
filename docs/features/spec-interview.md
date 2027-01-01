@@ -22,7 +22,7 @@ pieces:
   - docs/tres-portas.md
 harness_needs: [refuse a file write before it runs, hold a conversation over many turns, inject instructions for the session]
 next_version: keep
-next_version_note: First for Pi (table in section 6 of docs/pi-migration.md). The refusals of the hook are not recorded, so it cannot yet pass the test of hooks that refuse something.
+next_version_note: First for Pi (table in section 6 of docs/pi-migration.md). The refusals of the hook were not recorded in the window of the hand reading (they are recorded since 2026-12-30), so it cannot yet pass the test of hooks that refuse something.
 ---
 ## How it works
 
