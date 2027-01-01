@@ -1,0 +1,55 @@
+id: bench-8
+verdict: OK-WITH-NOTES
+reviewed_commit: f29fbae1..f80f9498
+notes: |
+  2a passada (e4127537..f80f9498): o defeito da 1a passada está fechado.
+
+  - tests/eval/bench:1649-1653: o `--all` agora recusa quando falta algum `historical` e nenhum
+    transcript da lista está no disco, antes de lançar ou gravar. `test_wrong_config_dir` cobre a
+    minha reprodução (CLAUDE_CONFIG_DIR em pasta vazia) e mostra que o ambiente certo funciona depois.
+  - Um transcript visível basta: item isolado sem transcript continua descartado (deliberado).
+  - Spec e README descrevem o que o código faz. Sem escopo a mais.
+  - `tests/run-all.sh bench_noise bench_historical`: verde. Suíte inteira não rodada.
+  - Breaks informadas no relatório do construtor. Não refiz as quebras.
+
+  Notas, sem exigir conserto:
+  - A recusa vale só para o `--all`. `rebuild <item> --config historical` de um item, com o
+    CLAUDE_CONFIG_DIR errado, segue como antes deste item e pode descartar aquele item
+    (bench:1588-1614). Lido no código, não reproduzido.
+  - Continuam as duas da 1a passada (Ctrl-C entre sessões; refação no limite de uso), ambas
+    comportamento de itens anteriores.
+
+  ---- 1a passada (NEEDS-FIX, f29fbae1..e4127537) ----
+
+  Um defeito, reproduzido. O resto confere com o CS-8.
+
+  DEFEITO: `rebuild --all` pode descartar a lista inteira, sem volta (tests/eval/bench:1662).
+  - O braço `historical` lê o transcript da sessão original em CLAUDE_CONFIG_DIR. Build `historical`
+    inválido é refeito na hora, falha igual, descarta o item, e o lote segue (`arm != HISTORICAL`).
+  - Reprodução: passo de ruído aprovado, 7 itens, CLAUDE_CONFIG_DIR apontando para pasta vazia.
+    Resultado: "all built: 7 item(s), 7 discarded", saída 0. Rodar de novo com o ambiente certo
+    não recupera nada. Vão junto os 5 itens cujas construções de ruído já tinham sido pagas.
+  - É o caso que o comentário da linha 1661 quer evitar (ambiente quebrado descarta todos). A etapa
+    de ruído só usa o `build-solo`, então nada antes disso testa o ambiente do `historical`.
+  - Conserto sugerido: na checagem prévia (bench:1642-1650), recusar (saída 2, nada escrito) quando
+    nenhum transcript dos itens com `historical` por construir está no disco. Item isolado sem
+    transcript continua sendo descartado. Pede teste com o CLAUDE_CONFIG_DIR errado.
+
+  Notas, sem exigir conserto:
+  - bench:1655: entre o fim de uma sessão e o `arm_signals` seguinte, SIGINT/SIGTERM/SIGHUP ficam
+    ignorados (`kill_group` e `cleanup`). Um Ctrl-C nessa janela se perde e o lote lança a próxima
+    sessão. Nada é perdido, mas gasta. Lido no código, não reproduzido.
+  - Limite de uso: o lote para sem descartar. Repetir o comando antes de o limite zerar torna a
+    refação inválida e descarta aquele item (um por chamada). É a regra do CS-7; a linha
+    "not redone now (usage limit)" avisa que é a última tentativa, a de parada (bench:1663) não.
+
+  Conferido por leitura, sem defeito:
+  - `noise_step`: cinco itens na ordem da lista, duas primeiras construções válidas, descartado
+    antes dos dois vereditos é trocado, com os dois fica; `needs-human` conta como não provado.
+  - Nenhuma opção ou variável pula a recusa do `--all`; `--noise` é só de `table`.
+  - `rebuild_all`: checagem prévia antes do primeiro lançamento, estado relido a cada construção,
+    construção válida não é paga de novo, refação pendente é retomada.
+  - `rebuild` de um item (`build_request`/`build_item`): comportamento igual ao anterior.
+  - utf-8-sig em `excluded_paths` (ponto aberto do bench-5): no escopo. Sem escopo a mais.
+  - Relatório do construtor traz a seção Breaks. Não refiz as quebras.
+  - `tests/run-all.sh bench_noise bench_validity`: verde (35s). Suíte inteira não rodada.
