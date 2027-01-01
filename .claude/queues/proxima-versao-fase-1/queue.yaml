@@ -36,28 +36,87 @@ items:
     entra algo novo se sair algo do mesmo tamanho, e o teto sobe uma vez por item
     que já estava em fila em 2026-12-29 (menos os de test-selection-by-impact enquanto
     suspensa)'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
   block: A
-  claimed_by:
-    session_id: 862e03b1-5629-49e1-94f2-a88783b99ec3
-    pid: 75299
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-30-2005
-    branch: until/2026-12-30-2005
-    started_at: '2026-12-30T23:44:17+00:00'
-    base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
+  evidence: '2nd attempt. Side branch cherry-picked (code: 41c31118, b767c05d, 24f04007,
+    same content as bdb79615, 01dab038, fa01f0b1); fix 3ad20399: tests/test_run_all_quick.py
+    pins which files carry ''# repo-wide check'' and did not know the new test (26
+    -> 27, both assertions as strict as before). That was the only red of the 2nd
+    build. tests/test_line_ceiling.py: cepa-run + cepa-queue must equal START 23967
+    (13123 + 10844) plus the CHANGES ledger; runs in run-all.sh and --quick. Pair
+    review OK-WITH-NOTES and acceptance COMPLETE (7/7) at 3ad20399; proof PROVEN
+    at 42d5e9d2. tests/run-all.sh --quick test_line_ceiling run_all finish_quick_check:
+    34 of 34 green. Allowed to raise: 31 items; the document''s 32nd, mechanical-mutation-before-the-agent/CS-13,
+    closed (421cc517) before START was measured. Left out: the ledger is not checked
+    against who wrote the lines, and moving code to another file counts as a decrease.
+    For v-next-land-names: update FILES when common/ is renamed. Re-queued items
+    (v-next-delete-maestro, v-next-keep-refused-proof, bench-*) raise under their
+    original name. Seen in the 1st build, not of this item: test_cepa_run_batch_verify
+    hit its 900 s cap, and passed alone in 843 s; it can time out again. Full build
+    left to the supervisor.'
+  decisions:
+  - texto: 'O teste também falha quando os dois arquivos encolhem e ninguém baixa
+      o teto: a mensagem traz a linha pronta para registrar. Sem isso, a folga viraria
+      espaço para crescer.'
+    commit: bdb79615434ef00475d3fb3bfa08ccc1d653b14d
+  - texto: 'O teste também falha quando os dois arquivos encolhem e ninguém baixa
+      o teto: a mensagem traz a linha pronta para registrar. Sem isso, a folga viraria
+      espaço para crescer.'
+    commit: 41c31118e23266014408004fcb94441c8668d014
+  head_commit: 4d1f8084c2dbbf6ca5f341796923f034c0e70207
 - id: v-next-delete-maestro
   title: O plugin maestro sai do repo, com uma tag criada antes de apagar
   why: 'antes dos nomes novos porque é menos a renomear (ordem da fase 1, seção
     5.3 de docs/next-major-version.md; corte aprovado pelo dono, decisão 12). Inclui
     as menções no README, instalador, marketplace, comandos do common e testes.
     Os outros nove cortes não entram aqui: o plano só põe o maestro na fase 1'
-  status: pending
+  status: done
   blocked_by: []
-  human_pending: null
+  human_pending: 'Enviar ao GitHub a marca com a versão anterior do Maestro: git
+    push origin before-maestro-removal'
   block: A
+  evidence: 'maestro/, docs/maestro.md and cepa queue promote removed (8bfd11ea),
+    review notes (c07feb2c), two installer cases (4b9d7a9f), all on until/2026-12-30-2005.
+    Annotated tag before-maestro-removal on 4d1f8084 holds the 32 files; it is local
+    only (not on origin). Followed the launch pre-read: promote deleted along with
+    the plugin. completion-auditor COMPLETE and pair-reviewer OK-WITH-NOTES at 4b9d7a9f;
+    proof-reviewer UNPROVEN at c07feb2c (two installer breaks unseen), PROVEN at
+    4b9d7a9f. Left out: the other nine cuts; full suite (supervisor). Known limits:
+    real ''claude plugin uninstall --scope project|local'' not exercised, only a
+    fake claude; bin/features-index.py --check fails in a clean worktree because
+    evaluation-suite.md cites the git-ignored tests/eval/results (pre-existing).
+    cepa/maestro-calibrar-porteiro no longer has an object.'
+  head_commit: 0908f65c7e3fe877772e812fcbe77f38a9d46c44
+  route_kind: owner-task
+  owner_question: 'A marca com a versão anterior do Maestro já foi enviada ao GitHub?
+    Recomendo enviar: sem ela, outra cópia do repositório não recupera o plugin.'
+  owner_summary:
+    pedido: Apagar o Maestro do repositório, guardando antes uma marca com a versão
+      anterior
+    pronto: O Maestro saiu do código, dos comandos, do instalador e da documentação,
+      e a marca existe nesta máquina
+    impede: A marca que permite recuperar o Maestro só existe nesta máquina, e o
+      envio ao GitHub é proibido durante a rodada desatendida
+    se_sim: Qualquer cópia do repositório consegue recuperar o Maestro, e nada mais
+      falta neste trabalho.
+    se_nao: O Maestro continua recuperável só nesta máquina, e o aviso segue aberto
+      até o envio.
+    item_se_sim: nenhum
+    item_se_nao: nenhum
+  decisions:
+  - texto: O comando que listava itens da fila para o Maestro saiu junto com o plugin
+    commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
+  - texto: Planos antigos de sessões em paralelo continuam sendo recusados e protegidos
+      contra sobrescrita, com um aviso de que nada mais os executa
+    commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
+  - texto: O instalador desinstala o plugin aposentado das máquinas que ainda o
+      têm
+    commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
+  - texto: A versão do plugin common subiu para 4.0.0, porque um comando deixou
+      de existir
+    commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
 - id: v-next-land-names
   title: Os nomes novos dos 12 plugins chegam à main
   why: 'depois do maestro, pela ordem da fase 1 (seção 5.3 de docs/next-major-version.md).
@@ -82,10 +141,28 @@ items:
   why: 'antes da bancada porque o gate de prova é o juiz dela (docs/next-major-version.md,
     seção 5, e docs/spec/bancada-de-medicao.md: a corrida depende disto). 22 das
     51 recusas não puderam ser auditadas porque o arquivo foi sobrescrito'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'proof-verdict-guard.py keeps a byte-for-byte copy of every proof file
+    it refuses in <telemetry dir>/refused-proofs/, named in the event field refused_file
+    (4a187381). Docs: hooks.md, features/proof-gate.md, metrics.md, next-major-version.md.
+    pair-reviewer OK-WITH-NOTES (hooks.md note fixed in 307358ae), completion-auditor
+    COMPLETE, first proof UNPROVEN at 307358ae (3 test gaps on odd names), closed
+    in 50ac4637, proof PROVEN at 50ac4637 (eb423c45). Left out: ui-proof-verdict-guard.py
+    does not keep what it refuses; README sentence on the 51 refusals; no retention
+    limit; a disk filling mid-write can leave a truncated copy with refused_file
+    null. Full build left to the supervisor.'
+  head_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
+  decisions:
+  - texto: As cópias das provas recusadas ficam fora do repositório, junto do registro
+      de uso do Cepa, e nunca são apagadas sozinhas. Dentro do repositório elas
+      sujariam o trabalho e poderiam passar por provas válidas.
+    commit: 4a1873817d627d484586de8ef5b220931b3c4b8b
+  - texto: Só o verificador das provas de código guarda o que recusa. O das provas
+      de tela ficou como estava, porque a bancada de medição não o usa.
+    commit: 4a1873817d627d484586de8ef5b220931b3c4b8b
 - id: bench-1
   title: o juiz roda em sessão separada sobre um diff que o `build-hex` não construiu
   why: 'CS-1 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
@@ -96,11 +173,26 @@ items:
     sai com código 0 nos dois casos de topologia e o registro traz veredito do conjunto
     fechado e os dois hooks na lista de hooks carregados. Falha hoje porque `tests/eval/bench`
     não existe.'
-  status: pending
+  status: done
   blocked_by:
   - v-next-keep-refused-proof
   human_pending: null
   block: B
+  evidence: 'Commits 16db99ea..4408c948 on until/2026-12-30-2005 (base eb423c45,
+    last code commit edfcf549). Proof PROVEN at 04f56f0b (ninth round, docs/proof/bench-1.yaml),
+    acceptance COMPLETE and pair review OK-WITH-NOTES at edfcf549. tests/test_bench_judge.py:
+    528 ok on Python 3.9.6, 3.14.0rc1, 3.14.10 and 3.15. tests/run-all.sh --quick
+    green. Real-claude test green at d2ee859c (exit 0, 14 ok), not rerun: tests/eval/bench,
+    common/ and build-hex/ unchanged since. Part of the proof''s breaks carried
+    from earlier rounds on identical lines. Left out: the notes of docs/pair-review/bench-1.yaml
+    (none blocks); --setting-sources local still loads the judged branch''s local
+    settings, which CS-5 removes.'
+  head_commit: 4408c948518aa9546ae38b8a42d1d8c94e8c350a
+  decisions:
+  - texto: O julgamento roda numa cópia descartável do repositório, e não numa árvore
+      ligada ao repositório do cliente, porque um hook do Cepa gravaria o handoff
+      no repositório do cliente
+    commit: 16db99ea606b9dcf63452cd41c6bd9bfde1240b1
 - id: bench-2
   title: a lista de itens é escrita e congelada antes da primeira construção
   why: 'CS-2 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
@@ -111,10 +203,32 @@ items:
     motivo; depois de editar uma linha da lista, `bench rebuild` sai com código
     diferente de zero e a mensagem nomeia a lista alterada. Falha hoje porque o
     comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 04c9f360..0a8a8a28 on until/2026-12-30-2005 (base 4408c948;
+    tests/eval/bench last changed in 78aec731, tests in a156ea6d). Proof PROVEN
+    at 5c4d9eb8 (third round, docs/proof/bench-2.yaml), acceptance COMPLETE and
+    pair review OK-WITH-NOTES at a156ea6d. tests/test_bench_list.py 108 ok on Python
+    3.9.6 and 3.14.0rc1, tests/test_bench_judge.py 528 ok. Read-only try on the
+    four client backends: 30 items of 30 asked, 15 refused, 7 s; the output was
+    deleted. For bench-3: rebuild only checks the frozen list and then refuses;
+    list.json has per item id, repo, queue, base_commit, first_pass_commit, session_id,
+    item_text, spec, red_test, from_spec_with_red_test; ids are unique per repo,
+    not across repos; judge does not check that the build''s item is in the list.
+    Not run: test_bench_judge_real_claude.py (its fixture gained a frozen list).'
+  head_commit: 0a8a8a287c300255767e506f40f3e45257cf199f
+  decisions:
+  - texto: 'O comando rebuild já existe, mas só confere a lista e recusa: construir
+      é o próximo item da fila'
+    commit: 78aec731f278666dd33a73c895f5d7df7e80f452
+  - texto: Item cuja primeira versão foi construída por mais de uma sessão fica
+      fora da lista, porque o custo dele não seria de uma sessão só
+    commit: 78aec731f278666dd33a73c895f5d7df7e80f452
+  - texto: Item cujo identificador aparece em mais de uma fila do mesmo repositório
+      fica fora, porque a prova não diz de qual dos dois é
+    commit: 78aec731f278666dd33a73c895f5d7df7e80f452
 - id: bench-3
   title: '`rebuild` constrói um item sob uma configuração nomeada, e só com o que
     a configuração declara'
@@ -126,10 +240,35 @@ items:
     marca a construção como inválida; com o evento correto, grava o registro completo,
     o ramo `bench/<id opaco>` existe com o patch, e `git status` da árvore principal
     do repo de brinquedo continua limpo. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'bench rebuild (CS-3) on until/2026-12-30-2005, range 0a8a8a28..f226907c.
+    Code: 2b8ddf01, 321977c5, 621bafaf; tests/eval unchanged since 621bafaf. Tests:
+    tests/test_bench_rebuild.py, 540 ok; run-all --quick bench_rebuild bench_list
+    bench_judge 31/31 green. Pair review OK-WITH-NOTES and acceptance COMPLETE at
+    2a9b92ad; proof PROVEN at 8b3939fd (ninth; the sixth, seventh and eighth of
+    this run were UNPROVEN for missing test cases, no defect in the code, answered
+    in 6789f5d6, 0f2686c8, 294015c9, 2a9b92ad). Left out: the real-claude tests
+    were not repeated in this run (they cost money); their evidence is from the
+    audit at 621bafaf. The full build belongs to the supervisor.'
+  pendencias:
+  - texto: Um caso do teste (o que o git do usuário ignora) troca a pasta pessoal
+      e pode falhar com o código certo numa máquina onde a biblioteca de YAML do
+      Python só esteja instalada para o usuário; nesta máquina passa
+    aberta_em: '2026-12-31'
+    resolvida_em: null
+  head_commit: f226907c734a5fa42300248984c40b86ce0f9ab9
+  decisions:
+  - texto: 'Cada construção roda num repositório próprio e descartável em /tmp,
+      só com a história até o ponto de partida do item, e não numa worktree ligada
+      ao repositório do cliente: assim quem constrói não encontra a solução já entregue'
+    commit: 321977c5ec7746b7377b6a2fd26738b40a45fafd
+  - texto: Se o ponto de partida do item tem um CLAUDE.md e nenhum arquivo de instruções
+      foi registrado, a construção é marcada como inválida; isso inclui o caso raro
+      de um CLAUDE.md vazio
+    commit: 321977c5ec7746b7377b6a2fd26738b40a45fafd
 - id: bench-4
   title: o braço A vem do histórico, no commit em que o juiz o viu pela primeira
     vez
@@ -140,10 +279,32 @@ items:
     com `head_commit` X, a segunda `proven` com `head_commit` Y), o ramo montado
     contém o diff até X e não até Y, e o registro traz os tokens da transcrição
     falsa. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'bench rebuild --config historical (CS-4) on until/2026-12-30-2005,
+    range f226907c..HEAD. Code: 18c4318f, d30f1bcf (tests/eval/bench unchanged since).
+    Test: tests/test_bench_historical.py, 144 ok. Pair review OK-WITH-NOTES and
+    acceptance COMPLETE at b99b38ae; proof PROVEN at 43ef1c1d (third; the first
+    two were UNPROVEN for a missing test case each, no defect, answered in 27e01b94
+    and b99b38ae). Read-only check on the 30 newest real client items at 18c4318f:
+    all came out with tokens, time, versions and model. For bench-9: arm A''s cost
+    is the whole original session, original judge and later bounces included (note
+    in the Riscos section of the spec); it has to be separated before the 70% rule.
+    For bench-7: the run .log is git-ignored; without it arm A is invalid (349 of
+    the 351 client sessions had their init in it). hooks, instructions and tree
+    are null in a historical record. Not run: full build (supervisor), tests with
+    real claude.'
+  head_commit: efd0360b06b64cbea39274605b9cbbec7c49c08c
+  decisions:
+  - texto: Sessão original sem custo, tempo, versão ou modelo legível gera um registro
+      inválido com o motivo, em vez de recusar o item
+    commit: 18c4318f08d44b2013d789258aa6a9c964a958e2
+  - texto: O custo do braço A é o da sessão original inteira, com o juiz da época
+      e as devoluções; separar essa parte fica para a tabela da bancada, com aviso
+      na especificação
+    commit: 18c4318f08d44b2013d789258aa6a9c964a958e2
 - id: bench-5
   title: o julgamento não sabe qual braço está julgando
   why: 'CS-5 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
@@ -154,10 +315,36 @@ items:
     aparece no que foi gravado para três construções de braços diferentes; e `bench
     table` sai com erro quando dois registros de julgamento trazem versões diferentes
     do plugin. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Code on until/2026-12-30-2005: 27f56bf3 (bench judge blind commit,
+    key.jsonl, excluded-paths.txt, bench table version gate; tests/test_bench_judge_blind.py),
+    gates df91f21b and 20713a67. pair-reviewer OK-WITH-NOTES, completion-auditor
+    COMPLETE, proof-reviewer PROVEN (71 manual breaks, 66 red, 5 equivalent/cosmetic).
+    Green: tests/run-all.sh --quick bench 33/33; tests/test_bench_judge_real_claude.py
+    green in 82 s. Left out: measures of bench table (CS-9). Process deviation:
+    the test was written after the code and seen red against the base version.'
+  pendencias:
+  - texto: 'Se a lista de pastas escondidas do juiz for salva com a marca invisível
+      BOM no começo, a primeira linha é ignorada sem aviso. Conserto: ler o arquivo
+      com utf-8-sig e testar, no próximo item que mexer na bancada'
+    aberta_em: '2026-12-31'
+    resolvida_em: '2027-01-01'
+    como: 'Fixed in e4127537 (bench-8): excluded-paths.txt is read as utf-8-sig,
+      with a case in tests/test_bench_judge_blind.py::test_excluded_file.'
+  head_commit: 20713a679c4fb11647f59f1a5ed4061283b09325
+  decisions:
+  - texto: O juiz não recebe as onze pastas em que os fluxos de construção escrevem
+      sobre si mesmos; cada corrida pode trocar essa lista num arquivo próprio
+    commit: 27f56bf330df148e207a2b390c4f9002695ee74c
+  - texto: O pedido ao juiz chama os dois avaliadores sem o nome do plugin, porque
+      esse nome é o de uma das configurações comparadas
+    commit: 27f56bf330df148e207a2b390c4f9002695ee74c
+  - texto: O commit que o juiz recebe tem autor fixo e a data do commit base, para
+      a data não denunciar a configuração antiga
+    commit: 27f56bf330df148e207a2b390c4f9002695ee74c
 - id: bench-6
   title: a devolução volta para a mesma sessão, até três vezes, e as duas contagens
     ficam gravadas
@@ -168,10 +355,32 @@ items:
     passada `unproven`, duas devoluções e final `proven`, e o construtor falso foi
     chamado duas vezes com o texto do motivo; com um juiz que sempre responde `unproven`,
     a bancada para na terceira devolução. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'CS-6 entregue no branch until/2026-12-30-2005: bench judge --bounce.
+    Commits c7b6a715 (código e testes), 79e3f2d7 (NUL no texto do juiz travava a
+    cadeia, e casos da 1a prova), 2f37819f (dois casos da 2a prova). Pair review
+    OK-WITH-NOTES e acceptance COMPLETE em 2f37819f; prova PROVEN em e1bbe640 na
+    terceira rodada (as duas primeiras UNPROVEN por falta de teste). tests/run-all.sh
+    --quick bench_bounce verde (29/29). Retomada medida com claude real 2.1.358
+    (haiku): mesma sessão em pasta recriada, InstructionsLoaded dispara, uso acumulado.
+    Não rodado: suíte completa (supervisor) e uma devolução inteira com sessões
+    reais. Para o CS-9: no braço A pode haver primeira passada proven (juiz de hoje)
+    com devoluções do histórico; 2 de 159 itens amostrados deste repo saem inválidos
+    porque o commit julgado sumiu do git.'
+  head_commit: 1d1fb03fdfef6b3e6eb4f4c591ffe313c95b30f0
+  decisions:
+  - texto: No braço A a contagem de devoluções segue o histórico do arquivo de prova
+      e não para em três
+    commit: c7b6a7152e3d30e915ed0047641819b8d67b4f7c
+  - texto: Os tokens e o custo de uma devolução são os acumulados da sessão inteira,
+      então a tabela usa o número da última devolução válida, sem somar
+    commit: c7b6a7152e3d30e915ed0047641819b8d67b4f7c
+  - texto: O primeiro julgamento válido que já existe é reaproveitado, para não
+      pagar duas vezes a primeira passada
+    commit: c7b6a7152e3d30e915ed0047641819b8d67b4f7c
 - id: bench-7
   title: construção inválida é refeita uma vez, e o item cai de todos os braços
     na segunda
@@ -182,10 +391,41 @@ items:
     como descartado nos três braços e não o conta; com um que falha uma vez e passa
     na segunda, o item conta e o registro mostra uma refação. Falha hoje porque
     o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Code 3bffd374 and 391a8e51 (tests/eval/bench), cases b59fad3b and 5c2a9c3b
+    (tests/test_bench_validity.py). Gates: pair review NEEDS-FIX then OK-WITH-NOTES
+    (docs/pair-review/bench-7.yaml), acceptance INCOMPLETE then COMPLETE (.claude/acceptance/bench-7.yaml),
+    proof UNPROVEN twice (10 breaks without a test, no defect) then PROVEN at 9f4fd51d
+    (docs/proof/bench-7.yaml). tests/run-all.sh bench 7 of 7 and --quick 28 of 28
+    green; full suite left to the supervisor. Notes for the next items: bench-8
+    must resume a deferred judgment with judge, not rebuild; bench-9 must require
+    the three arms before applying the rule (table takes the arms from the records).'
+  pendencias:
+  - texto: Falta ver um juiz real escrever o campo que diz o que impediu a prova;
+      os testes usam um juiz falso. Conferir na etapa de ruído, antes dos 30 itens
+    aberta_em: '2027-01-01'
+    resolvida_em: null
+  head_commit: f29fbae1a457527687e3274f764003cda7cbc729
+  decisions:
+  - texto: Cada construção tem uma única refação, dividida entre construir e julgar,
+      e só se refaz a parte que falhou
+    commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+  - texto: Com a cota de uso esgotada ou o Docker parado, a refação espera a próxima
+      chamada do comando, em vez de bater na mesma falha e descartar o item
+    commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+  - texto: Quem diz se a prova parou por culpa do ambiente é o juiz, num campo próprio
+      do arquivo de prova; sem esse campo, um julgamento que pede decisão humana
+      é inválido
+    commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+  - texto: Depois de descartado, o item não pode mais ser construído nem julgado
+      naquela corrida
+    commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+  - texto: A regra de invalidez vale só até o primeiro veredito; falha numa devolução
+      posterior não descarta o item
+    commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
 - id: bench-8
   title: a etapa de ruído vem antes dos 30 e barra o resto se o braço discordar
     de si mesmo
@@ -196,10 +436,42 @@ items:
     `bench rebuild --all` sai com código diferente de zero sem lançar construção;
     com 1 de 5, lança. Sem a etapa de ruído no registro, recusa. Falha hoje porque
     o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'CS-8 delivered on until/2026-12-30-2005: bench rebuild --all (three
+    arms, item by item, historical first) gated by the noise step, and bench table
+    --noise. Code e4127537, e3efa0f7, f80f9498; case e6dd89b1 (tests/test_bench_noise.py).
+    Gates: pair review NEEDS-FIX (a wrong CLAUDE_CONFIG_DIR discarded the whole
+    list, fixed in e3efa0f7) then OK-WITH-NOTES; acceptance INCOMPLETE then COMPLETE;
+    proof UNPROVEN (two breaks without a test, no defect) then PROVEN at a97be67e
+    (93 of 94 breaks red, 1 equivalent). tests/run-all.sh --quick bench green; full
+    suite left to the supervisor. Not run: real claude sessions. Notes for the next
+    items: rebuild --all does not judge, each build is judged with bench judge <id>;
+    table (CS-9) must require the three arms and use the first build-solo construction
+    of the noise items; calling --all again before the usage limit resets discards
+    one item per call (rule of CS-7).'
+  head_commit: 4499b5ba35a77691230befd53a501b603593e6ad
+  decisions:
+  - texto: 'Na etapa de ruído, "precisa de humano" e "não provado" contam como o
+      mesmo veredito: só há diferença quando uma construção passa na prova e a outra
+      não'
+    commit: e3efa0f7a22c93519b240687822fe601d09809b2
+  - texto: Um item descartado antes de ter os dois vereditos da etapa de ruído é
+      trocado pelo próximo da lista; quem já tem os dois continua contando
+    commit: e3efa0f7a22c93519b240687822fe601d09809b2
+  - texto: O comando que constrói a lista inteira faz as três configurações, item
+      por item, começando pela histórica, que não gasta modelo, e pula o que já
+      está construído
+    commit: e3efa0f7a22c93519b240687822fe601d09809b2
+  - texto: A construção da lista inteira para quando uma sessão continua inválida
+      depois da segunda tentativa, para um ambiente quebrado não descartar todos
+      os itens; o mesmo comando continua dali
+    commit: e3efa0f7a22c93519b240687822fe601d09809b2
+  - texto: A construção da lista inteira recusa começar quando nenhuma conversa
+      original dos itens está no disco, sinal de pasta de configuração errada
+    commit: e3efa0f7a22c93519b240687822fe601d09809b2
 - id: bench-9
   title: '`table` imprime as medidas, a conta e a decisão que a regra manda'
   why: 'CS-9 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
@@ -210,10 +482,39 @@ items:
     Com 3 a 2 e B custando 85%, diz que fica com o registro "sem diferença grande
     de qualidade, sem economia grande". Cada saída traz a conta do teste do sinal
     e do percentual. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'CS-9 delivered on until/2026-12-30-2005: bench table prints the measures
+    per item and arm, the one-sided sign test and the cost percentage with their
+    arithmetic, the row of section 8.4 for A against B and A against C, and the
+    C against B line; rebuild --config historical stores arm A''s first-pass cost
+    apart from the original judge and the bounces. Code c518c4e1, 44904055; cases
+    8d305785 (tests/test_bench_table.py, tests/test_bench_historical.py). Gates:
+    pair review NEEDS-FIX (rework of a resumed proof-reviewer counted as first pass,
+    up to 4.79x; fixed in 44904055) then OK-WITH-NOTES; acceptance COMPLETE; proof
+    UNPROVEN (32 breaks without a test, no defect) then PROVEN at addbdaad (188
+    of 191 breaks red, 3 equivalent, 146 carried over). tests/run-all.sh --quick
+    bench green; full suite left to the supervisor. Checked read-only on real client
+    sessions: transcript sum equals cost-state within 1% in 40 of 40 sampled, within
+    2% in 452 of 489 of a wider set (most misses are sessions with no tokens or
+    resumed ones); beyond 2% the historical build is invalid. Not run: real claude
+    sessions, a real bench run. Notes for the next items: table writes no result
+    file yet, bench-11 (clean) needs one; bench-12 (--aggregate) can reuse compare/decision;
+    after clean the diff measures print unknown.'
+  head_commit: b7d8e7be549a16d6d7d06e9f3e7c2cc6c482b5aa
+  decisions:
+  - texto: 'A decisão só sai com a corrida completa: faltando item ou configuração,
+      a tabela mostra as medidas e diz que não há decisão, sem conta parcial'
+    commit: 44904055f5ca7c3361a84ac030796fb9e6057256
+  - texto: O corte de 70% compara só o custo da primeira passada, sem o juiz; o
+      custo com as correções aparece ao lado e não decide
+    commit: 44904055f5ca7c3361a84ac030796fb9e6057256
+  - texto: No custo da hierarquia fica o que a sessão gastou depois da última prova
+      (validação final), o que favorece um pouco aposentá-la; a especificação manda
+      conferir isso se o resultado ficar perto de 70%
+    commit: 44904055f5ca7c3361a84ac030796fb9e6057256
 - id: bench-10
   title: o pacote da leitura cega sai com 12 diffs sem identificação
   why: 'CS-10 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
@@ -222,10 +523,39 @@ items:
     pasta gerada tem 12 diffs e nenhum deles nem o formulário contêm nome de braço
     ou de configuração; a chave está fora da pasta e mostra 4 por braço; a mesma
     semente gera a mesma ordem. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'CS-10 entregue na branch until/2026-12-30-2005: 197664e7 (comando,
+    teste, README, spec), 3aa265f6 (frase do README), b0cc0376 (15 casos de teste
+    pedidos pela primeira prova). pair-reviewer OK-WITH-NOTES em b0cc0376; completion-auditor
+    COMPLETE em b0cc0376; proof-reviewer UNPROVEN em 598680b8 (15 quebras sem teste,
+    nenhum defeito) e depois PROVEN em b70f4424 (109 de 110 quebras vermelhas, 1
+    equivalente). tests/run-all.sh --quick bench_ verde em 24a2fc25. Fora: suite
+    completa (supervisor), corrida real da bancada. Limites conhecidos, sem conserto
+    pedido: o filtro procura so nomes de braco, build-hex e configuracoes da chave
+    (um diff com ''cepa'' ou ''pair-dev'' passa); binario aparece so como ''Binary
+    files differ''; apagar a chave e sortear de novo faz um formulario antigo ser
+    somado contra a chave nova sem aviso; a recusa de pasta dentro do Cepa vale
+    so para o checkout que roda o comando.'
+  head_commit: 24a2fc25889b8b95d9a636bb1c8a3bfd284c17c3
+  decisions:
+  - texto: A leitura cega sorteia 4 itens e mostra cada um nas três configurações,
+      em vez de 12 itens diferentes
+    commit: 197664e75e6ec40205f7d8413c246469492cc1d0
+  - texto: O diff mostrado é o da primeira passada, antes das correções pedidas
+      pelo juiz
+    commit: 197664e75e6ec40205f7d8413c246469492cc1d0
+  - texto: Um item sai do sorteio quando o nome de uma configuração aparece no pedido
+      ou em algum dos diffs; o diff nunca é alterado
+    commit: 197664e75e6ec40205f7d8413c246469492cc1d0
+  - texto: Há um sorteio só por corrida; para sortear de novo é preciso apagar o
+      arquivo da chave
+    commit: 197664e75e6ec40205f7d8413c246469492cc1d0
+  - texto: O formulário é em inglês, traz o texto do pedido e aceita resposta em
+      português ou inglês
+    commit: 197664e75e6ec40205f7d8413c246469492cc1d0
 - id: bench-11
   title: '`clean` só apaga os ramos depois que o resultado está escrito'
   why: 'CS-11 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
@@ -234,10 +564,34 @@ items:
     de brinquedo com os ramos `bench/a1`, `bench/b2` e `feature/x`, `bench clean`
     antes do resultado sai com erro e os três ramos continuam; depois do resultado,
     só `feature/x` e o ramo principal sobram. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'CS-11: bench clean. Commits 052de178 (feature), ba0600c0 (answer to
+    the pair review), 0e2d662e (answer to the first proof, fixed a regression in
+    test_bench_validity), 0e9d8ee3 (test cases only). Pair review OK-WITH-NOTES
+    and acceptance COMPLETE at 0e9d8ee3; proof PROVEN at 4755176b (third; the first
+    two UNPROVEN). tests/run-all.sh --quick bench: 39 of 39 files green. Not run:
+    full suite (supervisor), clean over a real bench run. Notes left without a fix:
+    remove_clone''s ''git worktree remove'' of /tmp/proof-<id> still inherits GIT_*;
+    a broken loose ref is skipped by git with a warning clean does not pass on;
+    a safe.directory of the global git config does not count in clean (exit 1, nothing
+    deleted). Code is on until/2026-12-30-2005.'
+  head_commit: 9179a896b45cc80ffb7d4c5a0b0e371a9f5cb98f
+  decisions:
+  - texto: A limpeza apaga só os ramos da própria corrida; os ramos bench/ de outra
+      corrida no mesmo repositório ficam e são citados
+    commit: 052de1783f7eb6de9e4098d57bb0e2948d711ec2
+  - texto: A limpeza não remove pastas de trabalho ligadas ao repositório do cliente,
+      porque a bancada não cria nenhuma lá; remove só as sobras em /tmp/cepa-bench
+    commit: 052de1783f7eb6de9e4098d57bb0e2948d711ec2
+  - texto: O resultado só é gravado quando a regra de decisão roda; uma corrida
+      que não chega a uma decisão tem os ramos apagados à mão
+    commit: 052de1783f7eb6de9e4098d57bb0e2948d711ec2
+  - texto: A limpeza recusa quando algo foi construído ou julgado depois do resultado
+      gravado, e pede para gerar a tabela de novo
+    commit: 052de1783f7eb6de9e4098d57bb0e2948d711ec2
 - id: bench-12
   title: dado do cliente não entra no repo Cepa
   why: 'CS-12 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
@@ -247,10 +601,28 @@ items:
     status` do repo Cepa não mostra arquivo novo fora de `tests/`; e a saída de
     `--aggregate` não contém o nome do repo de brinquedo, nenhum id de item da lista
     e nenhum dos commits. Falha hoje porque o comando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'bench table --aggregate (contagens, conta e decisão, sem dado do cliente)
+    e recusa de gravar dentro de qualquer árvore do repo Cepa (CEPA_BENCH_HOME,
+    pasta da corrida, pasta do --blind-read). Commits 6efa0bc7 (código), a1fbcf61,
+    11d27fc0 e 6900c239 (testes e README), no ramo until/2026-12-30-2005. pair-reviewer
+    OK-WITH-NOTES e completion-auditor COMPLETE em 11d27fc0 (6900c239, depois, só
+    isola o teste da ajuda de FORCE_COLOR); proof-reviewer PROVEN em 11bc80ff na
+    segunda prova: 80 quebras, 77 pegas, 3 equivalentes. Fora: suíte completa (do
+    supervisor), corrida real da bancada, e link simbólico plantado dentro da pasta
+    da corrida, que é seguido (decisão na spec).'
+  head_commit: 11d25641f57ab1dcd801fdcec90c205ca55e1158
+  decisions:
+  - texto: O resumo para docs não grava resultado, e não mostra versão do juiz,
+      motivo de descarte nem configuração fora das três comparadas
+    commit: 6efa0bc776a74c856b15246ee100503e01fd8fcc
+  - texto: Todo comando da bancada recusa rodar quando a pasta de dados fica dentro
+      de alguma cópia do repo Cepa, inclusive por link, e também quando o git não
+      consegue listar essas cópias
+    commit: 6efa0bc776a74c856b15246ee100503e01fd8fcc
 - id: v-next-feature-usage
   title: Um comando recalcula uso e benefício de cada ficha de docs/features e grava
     uma tabela datada
@@ -259,10 +631,33 @@ items:
     conta como uso e qual conta como benefício. Antes da etapa de ruído porque não
     gasta cota. Contar só repositórios wego-*, porque os testes do Cepa gravam no
     mesmo arquivo de eventos'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'bin/features-usage.py recomputes use and benefit of the 72 sheets over
+    wego-* only and writes docs/features/usage/<date>.md (first table: 2027-01-01).
+    Commits d80e9afe..HEAD on until/2026-12-30-2005; code final at bd63bbda. Pair
+    review OK, completion-auditor COMPLETE (6/6), both at bd63bbda. Proof PROVEN
+    at 3d19e23d on the third round (first UNPROVEN: pointer written inside the measure
+    block plus 44 uncaught breaks; second NEEDS-HUMAN: three odd inputs, fixed instead
+    of waived). tests/run-all.sh --quick features_usage maestro_removed green; full
+    suite left to the supervisor. Incident: while breaking the no-model rule on
+    purpose, two agents launched the real claude without a fake one in PATH (about
+    14 calls in one case, unknown number in the other), which spent quota. hook_refusal
+    exists only since 2026-12-30, so several benefits read 0 over 3 days and the
+    table says so.'
+  pendencias:
+  - texto: O gerador do índice das fichas falha numa cópia limpa do repositório,
+      porque a ficha da avaliação do harness cita uma pasta de resultados que o
+      git ignora. Já era assim antes deste item
+    aberta_em: '2027-01-01'
+    resolvida_em: null
+  head_commit: a8c5ce023bdcb891589e2f88b54fb3be6c1264ac
+  decisions:
+  - texto: A tabela mede só o que algum registro guarda; o resto aparece como não
+      medido, com o motivo, em vez de um número aproximado
+    commit: bd63bbdacbae5295e1dab90c747615dff033b623
 - id: bench-noise-run
   title: A etapa de ruído da bancada roda e mostra quanto custa a corrida dos 30
     itens
