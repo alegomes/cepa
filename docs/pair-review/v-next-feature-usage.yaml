@@ -1,31 +1,19 @@
 id: v-next-feature-usage
-verdict: OK-WITH-NOTES
-reviewed_commit: 11d25641..fcb6bfee
+verdict: OK
+reviewed_commit: 11d25641..bd63bbda
 base_commit: 11d25641
 notes: |
-  Third round. Reviewed `git diff 90c42fdd HEAD` on top of the earlier rounds (this file at d80e9afe and
-  13f04d1a). No note needs a fix.
+  Fourth round. Reviewed `git diff fcb6bfee HEAD -- bin tests` on top of the earlier rounds (this file at
+  a33fde98, 13f04d1a and d80e9afe). No note needs a fix.
 
-  `tests/run-all.sh features_usage` in the foreground: 1 file, green. The builder's Breaks section (as
-  stated by the orchestrator: the 44 perturbations of the proof at 13f04d1a plus the new rules, all red)
-  was not redone. No real claude was called.
+  `tests/run-all.sh features_usage` in the foreground: 1 file, green. The builder's Breaks (as stated by
+  the orchestrator: 20 new rules broken, all red) were not redone. No real claude was called. The sheets of
+  this worktree pass load_sheets() and pointed() in memory, so the new id and lone-CR refusals block none.
 
-  pointed(): the block regex consumes blank, indented and comment lines and stops at the next column-0
-  key; one newline per repetition, so no backtracking blow-up. A CRLF header keeps CRLF, on insert and on
-  replace. When the regex picks a bad place (flow mapping closed at column 0, a value continued on the next
-  line) the reload comparison refuses, and it runs over every sheet before the first write.
-  --days limit, RecursionError and non-text `sessao`: correct.
+  Lone-CR refusal, check_writable before the first write (existing file, usage/ absent, usage/ being a
+  file), OSError before and during writing, shared id_problems() and the header check in --dry-run: no
+  obvious bug. --dry-run returns before check_writable, as it writes nothing. The diff stays in scope.
 
-  Tests do not write into the real docs/features nor read the real ledger: every run passes --root,
-  --runs-root and CEPA_TELEMETRY_DIR to temporary folders; test_defaults runs a copy of the two scripts
-  with a temporary HOME; test_real_sheets only reads the sheets.
-
-  Earlier note A (sentences made false by 05f3329a) and the run-review-and-close note are fixed. A
-  --dry-run differs from the committed table only in ledger counts that grew.
-
-  Notes, no fix required:
-  B. Still open: `note` rejects "\n" only, a carriage return in a double-quoted note would pass and break
-     the table row. No current sheet has one.
-  C. Carried from the second round, not rechecked: bin/features-index.py refuses in this worktree because
-     tests/eval/results/ does not exist here.
-  D. --dry-run does not run the header check, so a sheet the real run would refuse passes the dry run.
+  Notes B (carriage return in `note`) and D (--dry-run skipped the header check) of the third round are
+  closed. Note C, carried and not rechecked: bin/features-index.py refuses in this worktree because
+  tests/eval/results/ does not exist here.
