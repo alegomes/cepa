@@ -1,0 +1,25 @@
+id: bench-9
+verdict: OK-WITH-NOTES
+reviewed_commit: 4499b5ba..44904055
+notes: |
+  2a passada (c518c4e1..44904055): o defeito da 1a passada esta fechado.
+
+  - tests/eval/bench, `rounds_of` e `judges_and_bounces`: a devolucao passa a ser contada por
+    rodada do proof-reviewer, nao por arquivo.
+  - Nos transcripts reais (sessoes `until`/`chain` dos backends): 530 arquivos de revisor, 18 com
+    mais de uma rodada. As 28 retomadas pelo coordenador tem `origin` coordinator e todas abrem
+    rodada nova.
+  - Custo da primeira passada recalculado: 8da1b864 1232236 -> 657617; 4d54146c 5225500 -> 3791809;
+    9e618a55 6809919 -> 6557356; ac214f91 9823491 -> 9668035.
+  - `rm -rf *` e o plugin sem versao: consertados, com teste.
+  - `tests/run-all.sh --quick bench_table bench_historical`: verde. Suite inteira nao rodada.
+  - Escopo: so o conserto, os testes dele e a linha da especificacao que descreve a regra.
+
+  Nota, sem exigir conserto (aceito pelo orquestrador; a regra esta na especificacao, em "Decided
+  without asking", aberta a veto): o que a sessao gasta depois do INICIO da ultima rodada
+  (fechamento, validation-lead) continua na primeira passada do braco A. Isso infla A e pende para
+  aposentar a hierarquia; em 8da1b864 sao 657617 contra 257008 gastos sem juiz ate o fim da rodada
+  1. Se o resultado da corrida ficar perto dos 70%, vale conferir este ponto antes de decidir.
+
+  Breaks: o orquestrador informa que o relatorio do pair-dev tinha a secao nas duas vezes (cerca de
+  60 e 15, cada uma vista vermelha). Nao li o relatorio nem refiz as breaks.
