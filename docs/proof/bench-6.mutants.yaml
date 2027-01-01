@@ -2,13 +2,13 @@ schema_version: 1
 card: bench-6
 queue: proxima-versao-fase-1
 base_commit: 20713a679c4fb11647f59f1a5ed4061283b09325
-head_commit: 2cb60744c0c752767391b4b1bd8a9686b2d8eb47
+head_commit: e1bbe64014198c166bdd3f4a77f8683d15958cbf
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 195
+  not_mutated: 202
 max: 40
 mutants: []
 not_mutated:
@@ -297,6 +297,15 @@ not_mutated:
 - file: .claude/acceptance/bench-6.yaml
   line: 95
   reason: unsupported-language
+- file: .claude/acceptance/bench-6.yaml
+  line: 96
+  reason: unsupported-language
+- file: .claude/acceptance/bench-6.yaml
+  line: 97
+  reason: unsupported-language
+- file: .claude/acceptance/bench-6.yaml
+  line: 98
+  reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 1
   reason: unsupported-language
@@ -337,22 +346,22 @@ not_mutated:
   line: 13
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
   line: 15
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
-  line: 16
+  line: 17
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
-  line: 17
+  line: 18
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 19
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 20
-  reason: unsupported-language
-- file: docs/pair-review/bench-6.yaml
-  line: 21
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 22
@@ -364,9 +373,6 @@ not_mutated:
   line: 24
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
-  line: 25
-  reason: unsupported-language
-- file: docs/pair-review/bench-6.yaml
   line: 26
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
@@ -374,6 +380,9 @@ not_mutated:
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 28
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 29
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 30
@@ -394,9 +403,6 @@ not_mutated:
   line: 35
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
-  line: 36
-  reason: unsupported-language
-- file: docs/pair-review/bench-6.yaml
   line: 37
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
@@ -407,6 +413,27 @@ not_mutated:
   reason: unsupported-language
 - file: docs/pair-review/bench-6.yaml
   line: 40
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/pair-review/bench-6.yaml
+  line: 47
   reason: unsupported-language
 - file: docs/proof/bench-6.yaml
   line: 1
@@ -579,12 +606,6 @@ not_mutated:
 - file: docs/proof/bench-6.yaml
   line: 57
   reason: unsupported-language
-- file: docs/proof/bench-6.yaml
-  line: 58
-  reason: unsupported-language
-- file: docs/proof/bench-6.yaml
-  line: 59
-  reason: unsupported-language
 - file: docs/spec/bancada-de-medicao.md
   line: 149
   reason: unsupported-language
@@ -597,4 +618,4 @@ not_mutated:
 - file: docs/spec/bancada-de-medicao.md
   line: 152
   reason: unsupported-language
-digest: sha256:26df4ff8012853c6ba9924b91d066d4441956e02159a1048016831a15603411e
+digest: sha256:046ad1e4fbeab1339450baaf008b2ae329ae13bbbcf9f828f4443631cd2e42da

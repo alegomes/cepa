@@ -1,13 +1,10 @@
 schema_version: 2
 card: bench-6
-verdict: unproven
-unproven_reasons:
-  - surviving-perturbation
-  - vacuous-test
+verdict: proven
 proof_level: full
-reviewed_at: 2026-12-31T21:54:00-03:00
+reviewed_at: 2026-12-31T22:06:00-03:00
 base_commit: 20713a67
-head_commit: 2cb60744c0c752767391b4b1bd8a9686b2d8eb47   # last commit with code or tests: 79e3f2d7
+head_commit: e1bbe64014198c166bdd3f4a77f8683d15958cbf   # last commit with code or tests: 2f37819f
 issue_type: Feature
 scope:
   changed_classes:
@@ -22,36 +19,32 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-6 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 195 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
-        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-6.yaml:1-95 docs/pair-review/bench-6.yaml:1-13 docs/pair-review/bench-6.yaml:15-17 docs/pair-review/bench-6.yaml:19-28 docs/pair-review/bench-6.yaml:30-40 docs/proof/bench-6.yaml:1-59 docs/spec/bancada-de-medicao.md:149-152"
-        - "git diff 2c81656f..HEAD: one code line added in tests/eval/bench (bounce_text drops null bytes); the only test file changed is tests/test_bench_bounce.py. No existing case loosened: the removed lines are two import lines and the closing of one case tuple; everything else is added. The 109 reds of the first proof (125 breaks at 2c81656f) therefore stand."
-        - "GREEN, throwaway worktree at 2cb60744 under cepa isolate: test_bench_bounce exit 0, 150 ok, 0 FAIL. While a break stayed green there, also list 108, judge_blind 102, historical 145, judge 536 and rebuild 540 ok."
-        - "33 manual breaks of tests/eval/bench, one per tree, 6 trees in parallel (16 = the survivors of the first proof, 17 = the new line and what the answer touched): 25 RED, 8 SURVIVE."
-        - "Earlier survivors now RED (9): excluded paths of the run in --bounce, finished unproven chain, len(said) in characters, {cepa} not filled, no --full-history, cleanup of str(tree), `made` before mkdir with exist_ok, builder program not absolute, chain record written in place."
-        - "New breaks RED (16): null line removed, moved after the cut, null to space, first null only, ends only, proof.yaml only; read_text strict, surrogateescape, ignore; cut by characters, no room for the mark, cut decoded with replace; fill without `cepa`; mkdir exist_ok; `made` before mkdir; excluded = ALWAYS_EXCLUDED only."
-        - "SURVIVED, real gap, narrow (N3), confirmed by probe -- without tree.parent.mkdir, --bounce fails with FileNotFoundError when the parent of the tree is gone (reused first pass after /tmp was cleared). It can be tested without removing the shared directory: with the `hooked` helper, `bench.free_tree = lambda record: <resolved private dir>/absent/x`, then assert the parent exists and bounce_dirs == ['1']. That assertion is green on HEAD and red without the line."
-        - "SURVIVED, real gap, narrow (H7), confirmed by probe -- sorted(found) instead of sorted(reversed(found)): classed equivalent by the first proof, which was wrong. Two versions with the same author second (git keeps the author date on amend and squash) with the original still in a branch: HEAD says first unproven, 1 bounce; the break says first proven, 0 bounces. Case: proof(unproven, x, T, branch=original) with committer date T, proof(proven, y, T, branch=amended) with a later one, told(unproven, 1, proven)."
-        - "SURVIVED, equivalent -- P4 (`head or None` -> `head`, every caller tests truth); C18 (`==` -> `>=` MAX_BOUNCES, the count grows by one from zero)."
-        - "SURVIVED, cosmetic -- T5 (lexists -> exists: only a dangling symlink at the tree path, still refused at mkdir); C1 and C2 (check_name and frozen_list are repeated by load_build; differ only when printing a finished chain)."
+        - "cepa mutate bench-6 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 202 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-6.yaml:1-98 docs/pair-review/bench-6.yaml:1-15 docs/pair-review/bench-6.yaml:17-20 docs/pair-review/bench-6.yaml:22-24 docs/pair-review/bench-6.yaml:26-35 docs/pair-review/bench-6.yaml:37-47 docs/proof/bench-6.yaml:1-57 docs/spec/bancada-de-medicao.md:149-152"
+        - "git diff 79e3f2d7..HEAD: tests/eval/bench unchanged; the only test file changed is tests/test_bench_bounce.py. No existing case loosened: two cases added and an optional `committed` parameter of the `proof` helper (absent, the environment of the commit is the same as before). The earlier reds therefore stand."
+        - "GREEN, throwaway worktrees at e1bbe640 under cepa isolate: test_bench_bounce exit 0, 152 ok, 0 FAIL; repeated 6 times in parallel, 152 ok each."
+        - "N3 RED (3): tree.parent.mkdir removed; moved after tree.mkdir (both fail only 'the parent of the tree is gone'); without exist_ok (many cases)."
+        - "H7 RED (2): sorted(found) and --reverse on the log of proof_history (both fail 'the same author date'). Also RED: tie broken by sha (an order made up to probe the case: red in 3 of 3 runs, by chance of the shas); --format=%ct instead of %at (fails 'the order of the author dates')."
+        - "SURVIVED, equivalent -- `head or None` -> `head`: every caller tests truth."
+        - "SURVIVED, equivalent -- `== MAX_BOUNCES` -> `>=`: the count grows by one from zero."
+        - "SURVIVED, cosmetic -- lexists -> exists in free_tree: only a dangling symlink at the tree path, still refused at mkdir."
+        - "SURVIVED, cosmetic (2) -- check_name or frozen_list removed from bounce_chain: load_build repeats them; differ only when printing a finished chain."
         - "SURVIVED, cosmetic -- bounce.json written in place instead of by rename: nothing in bench reads that file, and a bounce that died in the write is not counted."
-        - "Not re-broken: any other line; their reds are those of the first proof."
+        - "SURVIVED, equivalent/cosmetic (3) -- --date-order, --topo-order or --author-date-order added to the log of proof_history: the result is re-sorted by author date, so they can differ only between versions with the same author second whose commit dates or ancestry disagree (skewed clock)."
+        - "Survivors were run against test_bench_bounce only this time. The earlier run of the same breaks against list, judge_blind, historical, judge and rebuild stands (code and those tests unchanged); the three log-order flags are new, and proof_history is reached through judge --bounce."
+        - "Not re-broken: any other line; their reds are those of the first and second proofs."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; every changed function has breaks that turn a test red. The two real survivors are on executed lines whose behaviour in that situation is not asserted (see l3)."
+    run: "no coverage tool; every changed function has breaks that turn a test red, now including the two lines that survived the second proof."
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: >
-      The null byte of the first proof, reproduced with the fake judge writing it in
-      its acceptance.yaml, through the real command: on HEAD run 1 rc 0, 1 bounce,
-      final proven, run 2 rc 0; with the new line removed run 1 rc 1 "ValueError:
-      embedded null byte" and run 2 rc 2. A lone surrogate in proof.yaml is covered by
-      test_hostile_reason (green; red under strict and surrogateescape decoding).
+    run: "code unchanged since the second proof, whose probe (a null byte from the judge, through the real command: rc 0 on HEAD, rc 1 ValueError without the line) still applies; the null byte and a lone surrogate are a case of the suite, green here."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN. The null byte defect is fixed and 9 of the 16 earlier survivors are now caught. Two changed behaviours still have no test: remaking /tmp/cepa-bench before a bounce, and the order of two proof versions with the same author second. Both are narrow, both behave correctly on HEAD, and each has a case above that was seen green on HEAD and red when broken. The other 6 survivors are equivalent or cosmetic. Not run by me: full suite and build (supervisor), any real claude session (the --resume and InstructionsLoaded doubt was answered by the orchestrator's measurement, not by me)."
+routing_reason: "PROVEN. No defect. The two gaps of the second proof (parent directory of the tree, two versions with the same author second) are now each caught by a case, and no existing case was loosened. The survivors are equivalent or cosmetic. Not run: full suite and build (supervisor), any real claude session."
