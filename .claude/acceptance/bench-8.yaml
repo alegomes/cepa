@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-8
 card: bench-8
 status: complete
-diff: f29fbae1..f80f9498
-audited_at: 2027-01-01T01:25:40-03:00
-audited_commit: f80f9498ca516e83d404755dce83f9bc44af8ecb
+diff: f29fbae1..e6dd89b1
+audited_at: 2027-01-01T01:46:44-03:00
+audited_commit: e6dd89b1787f831763907b55ef512d0685c11bf3
 criteria:
   - id: CS-8a
     text: >
@@ -14,10 +14,10 @@ criteria:
     surface: "tests/eval/bench rebuild --all"
     status: complete
     demonstrated_by:
-      test: "tests/test_bench_noise.py::test_declared_red_test, ::test_what_is_missing, ::test_end_to_end, ::test_discarded, ::test_too_few_items"
+      test: "tests/test_bench_noise.py::test_declared_red_test, ::test_what_is_missing, ::test_end_to_end, ::test_discarded, ::test_too_few_items, ::test_pending_redo_and_order"
       layer: cli
     evidence: verified
-    run: "tests/run-all.sh bench_noise bench_validity bench_judge_blind -> 3 de 3, tudo verde; python3 tests/test_bench_noise.py -> exit 0, 87 ok, 0 FAIL, all passed"
+    run: "tests/run-all.sh bench_noise -> 1 de 1, tudo verde; python3 tests/test_bench_noise.py -> exit 0, 93 ok, 0 FAIL, all passed"
     note: >
       The fixtures use lists of 4 to 7 items, not 30: what is shown is every item
       of the list. A window of "any 5 complete items" instead of the first 5 is
@@ -28,10 +28,10 @@ criteria:
     surface: "tests/eval/bench table --noise"
     status: complete
     demonstrated_by:
-      test: "tests/test_bench_noise.py::test_over_and_passed, ::test_end_to_end, ::test_what_is_missing, ::test_third_construction"
+      test: "tests/test_bench_noise.py::test_over_and_passed, ::test_end_to_end, ::test_what_is_missing, ::test_third_construction, ::test_pending_redo_and_order"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_noise.py -> exit 0, 87 ok, 0 FAIL, all passed"
+    run: "python3 tests/test_bench_noise.py -> exit 0, 93 ok, 0 FAIL, all passed"
     note: >
       "First pass" (first valid judgment of the build's own commit) comes from the
       function shared with the plain table; a mutant that takes the last valid
@@ -48,7 +48,7 @@ criteria:
       test: "tests/test_bench_noise.py::test_declared_red_test (2 of 5), ::test_over_and_passed (3 of 5)"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_noise.py -> exit 0, 87 ok, 0 FAIL, all passed"
+    run: "python3 tests/test_bench_noise.py -> exit 0, 93 ok, 0 FAIL, all passed"
   - id: CS-8d
     text: "Não há opção de linha de comando que pule a recusa."
     altitude: cli
@@ -58,7 +58,7 @@ criteria:
       test: "tests/test_bench_noise.py::test_no_option_skips_the_refusal (--timeout refused on 2 of 5; option list of rebuild --help pinned), ::test_arguments (--config, --no-redo and item refused with --all)"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_noise.py -> exit 0, 87 ok, 0 FAIL; '2 of 5 differ, --timeout: refused' ok, 'the options of rebuild' ok"
+    run: "python3 tests/test_bench_noise.py -> exit 0, 93 ok, 0 FAIL; '2 of 5 differ, --timeout: refused' ok, 'the options of rebuild' ok"
     note: >
       Mutants on a copy of f80f9498: skipping the refusal on a non-default
       --timeout is caught (2 FAIL); a visible --skip-noise flag is caught
@@ -99,8 +99,9 @@ criteria:
     evidence: verified
     run: "python3 tests/test_bench_noise.py -> 'no noise step on record: refused' ok"
 notes:
-  - "Run in the foreground at f80f9498 (tests/run-all.sh bench_noise bench_validity bench_judge_blind: 3 de 3, tudo verde). Mutant results quoted for CS-8a and CS-8b are from e4127537. Full suite not run (belongs to the supervisor)."
+  - "Run in the foreground at e6dd89b1: tests/run-all.sh bench_noise (1 de 1, tudo verde) and python3 tests/test_bench_noise.py (exit 0, 93 ok, 0 FAIL). test_bench_validity and test_bench_judge_blind were last run at f80f9498 and not rerun. Mutant results quoted for CS-8a and CS-8b are from e4127537. Full suite not run (belongs to the supervisor)."
+  - "git diff f80f9498..e6dd89b1: 0 lines removed in any file; tests/test_bench_noise.py +39 (test_pending_redo_and_order, 6 ok lines); the other files are under docs/ and .claude/acceptance/. No production file changed."
   - "Red by ordering: tests/test_bench_noise.py is a new file and `--all` does not exist in the base; the base code was not executed."
   - "The change in test_bench_judge_blind.py adds a BOM case and removes no assertion."
   - "Mutants were run on `git archive` copies under /tmp, removed afterwards; the worktree was not changed."
-  - "docs/pair-review/bench-8.yaml appeared untracked during the audit; not written by this audit and not read."
+  - "docs/pair-review/bench-8.yaml had an uncommitted change during the e6dd89b1 audit; not written by this audit and not read."

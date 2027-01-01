@@ -1,8 +1,21 @@
 id: bench-8
 verdict: OK-WITH-NOTES
-reviewed_commit: f29fbae1..f80f9498
+reviewed_commit: f29fbae1..e6dd89b1
 notes: |
-  2a passada (e4127537..f80f9498): o defeito da 1a passada está fechado.
+  3a passada (f80f9498..e6dd89b1): só teste mudou, e o teste está correto.
+
+  - `git diff f80f9498..HEAD`: em código, só tests/test_bench_noise.py (`test_pending_redo_and_order`);
+    o resto são registros de aceite, revisão e prova. tests/eval/bench não mudou.
+  - O teste cobre os dois casos que a prova (docs/proof/bench-8.yaml) deixou sem teste: build inválido
+    esperando refação pede a primeira e a segunda construção; julgamento faltante vem antes da
+    construção faltante. Confere a saída de `table --noise` e a recusa do `--all`.
+  - `tests/run-all.sh bench_noise`: verde (17s). Suíte inteira não rodada.
+  - Breaks informadas pelo construtor (as duas deixam o teste vermelho e foram desfeitas). Não refiz.
+  - As notas da 2a passada continuam valendo, sem exigir conserto. A prova precisa rodar de novo.
+
+  ---- 2a passada (OK-WITH-NOTES, e4127537..f80f9498) ----
+
+  O defeito da 1a passada está fechado.
 
   - tests/eval/bench:1649-1653: o `--all` agora recusa quando falta algum `historical` e nenhum
     transcript da lista está no disco, antes de lançar ou gravar. `test_wrong_config_dir` cobre a
