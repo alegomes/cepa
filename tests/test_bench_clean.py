@@ -11,6 +11,7 @@ of a real run is ever one of them.
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -102,6 +103,27 @@ def refused(name, p, *said):
           f"{p.returncode} {p.stdout!r} {p.stderr!r}")
 
 
+def load_bench():
+    """The command as a module, for what only a stub inside it can make happen."""
+    loader = importlib.machinery.SourceFileLoader("bench_of_clean", str(BENCH))
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+@contextlib.contextmanager
+def home_of(run):
+    before = os.environ.get("CEPA_BENCH_HOME")
+    os.environ["CEPA_BENCH_HOME"] = str(run.root)
+    try:
+        yield
+    finally:
+        os.environ.pop("CEPA_BENCH_HOME")
+        if before is not None:
+            os.environ["CEPA_BENCH_HOME"] = before
+
+
 def cleaned(name, p, code=0):
     check(f"{name}: exit {code}", p.returncode == code,
           f"{p.returncode} {p.stdout!r} {p.stderr!r}")
@@ -149,9 +171,16 @@ def test_result(tmp):
     r.table()
     check("result: other records, written again",
           json.loads(r.result.read_text())["table"] != "kept", r.result.read_text())
-    for name, text in (("not JSON", "{"), ("a list", "[]"), ("no digest", "{}")):
+    none = (f"bench: refused: there is no readable result {r.result.resolve()}: "
+            "run `bench table --run r1`, which writes it when the decision rule "
+            "runs\n")
+    for name, text in (("not JSON", "{"), ("a list", "[]"), ("empty", "{}"),
+                       ("no digest", '{"table": "x"}'),
+                       ("an empty digest", '{"records_sha256": ""}')):
         r.result.write_text(text)
-        refused(f"result {name}", r.bench("clean"), "no readable result")
+        p = r.bench("clean")
+        equal(f"result {name}: refused", (p.returncode, p.stdout, p.stderr),
+              (2, "", none))
         r.table()
         check(f"result {name}: written again",
               "records_sha256" in r.result.read_text(), r.result.read_text())
@@ -232,6 +261,14 @@ def test_records_changed(tmp):
                 "bench table --run r1")
         equal(f"changed: {name}: the branch stays", branches(r.repo),
               [f"bench/{one}", "main"])
+    r.write("excluded-paths.txt", "notes\n")
+    r.table()
+    r.write("excluded-paths.txt", "nodes\n")
+    p = r.bench("clean")
+    equal("changed: same size", (p.returncode, p.stdout, p.stderr),
+          (2, "", "bench: refused: the records of the run changed since "
+                  f"{r.result.resolve()} was written: run `bench table --run r1` "
+                  "again\n"))
     (r.dir / "builds/other.json").unlink(missing_ok=True)
     r.table()
     r.write(f"builds/{one}/stream.jsonl", "log")
@@ -247,10 +284,7 @@ def test_records_changed(tmp):
 def test_written_during_the_table(tmp):
     """A record written while `table` reads leaves a result that is not of it."""
     r = Bench(tmp)
-    loader = importlib.machinery.SourceFileLoader("bench_of_clean", str(BENCH))
-    module = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(module)
+    module = load_bench()
     read = module.decision
 
     def decision(*args):
@@ -259,17 +293,10 @@ def test_written_during_the_table(tmp):
         return said
 
     module.decision = decision
-    before = os.environ.get("CEPA_BENCH_HOME")
-    os.environ["CEPA_BENCH_HOME"] = str(r.root)
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            module.table(argparse.Namespace(
-                run="r1", seed=None, blind_read=None, blind_answers=None,
-                noise=False))
-    finally:
-        os.environ.pop("CEPA_BENCH_HOME")
-        if before is not None:
-            os.environ["CEPA_BENCH_HOME"] = before
+    with home_of(r), contextlib.redirect_stdout(io.StringIO()):
+        module.table(argparse.Namespace(
+            run="r1", seed=None, blind_read=None, blind_answers=None,
+            noise=False))
     refused("written during the table", r.bench("clean"), "changed")
 
 
@@ -288,6 +315,97 @@ def test_unreadable_record(tmp):
                   f"Permission denied: '{path}'\n"))
     equal("a record that cannot be opened: the branch stays", branches(r.repo),
           [f"bench/{one}", "main"])
+
+
+def test_read_error(tmp):
+    """Any error of the read, not only a denied one, names the record."""
+    r = Bench(tmp)
+    module = load_bench()
+    path = r.dir / f"builds/{r.ids[0]}.json"
+    read = Path.read_bytes
+    failure = OSError(errno.EIO, os.strerror(errno.EIO), str(path))
+
+    def read_bytes(self):
+        if self == path:
+            raise failure
+        return read(self)
+
+    Path.read_bytes = read_bytes
+    try:
+        module.records_digest(r.dir)
+        said = "nothing raised"
+    except Exception as e:
+        said = (type(e).__name__, str(e))
+    finally:
+        Path.read_bytes = read
+    equal("a read that fails: refused, named", said,
+          ("Refused", f"cannot read {path}: {failure}"))
+
+
+def test_not_a_refusal(tmp):
+    """Only a refusal is taken as "no result" or "not listed": the rest gets out."""
+    r = Bench(tmp)
+    branch(r.repo, f"bench/{r.ids[0]}")
+    r.table()
+
+    def fail(*_):
+        raise MemoryError
+
+    module = load_bench()
+    module.read_record = fail
+    try:
+        said = module.read_result(r.result)
+    except MemoryError:
+        said = "raised"
+    equal("reading the result: another error is not no result", said, "raised")
+
+    module = load_bench()
+    run = module.git
+
+    def git_of_module(repo, *args, env=None):
+        if args[0] == "for-each-ref":
+            raise OSError("no git")
+        return run(repo, *args, env=env)
+
+    module.git = git_of_module
+    with home_of(r), contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):
+        try:
+            said = module.clean(argparse.Namespace(run="r1"))
+        except OSError as e:
+            said = str(e)
+    equal("listing: another error ends the command", said, "no git")
+
+
+def test_git_killed(tmp):
+    """A git killed by a signal (a negative exit code) is a failure too."""
+    r = Bench(tmp)
+    one = r.ids[0]
+    branch(r.repo, f"bench/{one}")
+    r.table()
+    for command, said in (
+            ("rev-parse", "not a git repository, nothing removed there"),
+            ("for-each-ref", "branches not listed: fatal: one fatal: two"),
+            ("branch", f"bench/{one} not deleted: fatal: one fatal: two")):
+        module = load_bench()
+        run = module.git
+
+        def git_of_module(repo, *args, env=None):
+            if args[0] == command:
+                return subprocess.CompletedProcess(
+                    args, -9, "", "fatal: one\nfatal: two\n")
+            return run(repo, *args, env=env)
+
+        module.git = git_of_module
+        out, err = io.StringIO(), io.StringIO()
+        with home_of(r), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = module.clean(argparse.Namespace(run="r1"))
+        equal(f"{command} killed: said, exit 1",
+              (code, out.getvalue(), err.getvalue()),
+              (1, "", f"{r.repo}: {said}\n"))
+        equal(f"{command} killed: the branch stays", branches(r.repo),
+              [f"bench/{one}", "main"])
 
 
 def test_no_run(tmp):
@@ -311,7 +429,7 @@ def test_only_this_run(tmp):
             f"bench/{killed}"]
     # `-1` before the id is no bounce suffix: that one is at the end.
     kept = [f"bench/{one}-", f"bench/{one}-b", f"bench/{one}0", f"bench/{one}-2x",
-            f"bench/-1{one}", "bench/zz", f"bench/old/{one}", f"feature/bench/{one}",
+            f"bench/-1{one}", f"bench/{one}-\u0662", "bench/zz", f"bench/old/{one}", f"feature/bench/{one}",
             f"{one}", "feature/x"]
     branch(r.repo, *gone, *kept[:-3], *kept[-2:])
     git(r.repo, "branch", kept[-3])
@@ -362,8 +480,8 @@ def test_repos(tmp):
     equal("checked out: it stays, the rest goes", branches(r.repo),
           [f"bench/{one}", "main"])
     equal("the other repo is cleaned", branches(second), ["feature/x", "main"])
-    check("checked out: reported",
-          f"{r.repo}: bench/{one} not deleted: " in p.stderr, p.stderr)
+    check("checked out: reported in git's words",
+          f"{r.repo}: bench/{one} not deleted: error: " in p.stderr, p.stderr)
     check("gone repo: reported",
           f"{lost}: not a git repository, nothing removed there" in p.stderr,
           p.stderr)
@@ -380,6 +498,17 @@ def test_repos(tmp):
     p = r.bench("clean")
     cleaned("the only branch checked out", p, 1)
     equal("the only branch checked out: not said to be none", p.stdout, "")
+
+    r = Bench(tmp)
+    source, bare = repo_in(tmp), Path(tmp) / "bare.git"
+    branch(source, f"bench/{r.ids[0]}")
+    git(source, "clone", "-q", "--bare", str(source), str(bare))
+    r.table()
+    r.relist(bare)
+    p = r.bench("clean")
+    cleaned("a bare repo", p)
+    equal("a bare repo is cleaned", (p.stdout, branches(bare)),
+          (f"{bare}: removed bench/{r.ids[0]}\n", ["main"]))
 
     r = Bench(tmp)
     r.table()
@@ -438,6 +567,10 @@ def test_left_behind(tmp):
     one, two = r.ids[:2]
     stuck = entry(f"{one}-abcd1234", file=True)
     after = entry(f"{two}-abcd1234")
+    # A link to nowhere is not followed, and stays.
+    dangling = SCRATCH / f"{r.ids[2]}-abcd1234"
+    dangling.symlink_to(Path(tmp) / "nowhere")
+    MADE.append(dangling)
     reviewer = Path("/tmp") / f"proof-{two}"
     reviewer.mkdir()
     MADE.append(reviewer)
@@ -447,6 +580,10 @@ def test_left_behind(tmp):
     check("a tree that stays: warned, the rest goes",
           "could not be removed" in p.stderr and stuck.exists()
           and not after.exists() and str(stuck.resolve()) not in p.stdout,
+          p.stdout + p.stderr)
+    check("a link to nowhere: warned, not said to be removed",
+          dangling.is_symlink()
+          and str(SCRATCH.resolve() / dangling.name) not in p.stdout and f"{dangling.name} could not be removed" in p.stderr,
           p.stdout + p.stderr)
     check("the reviewer's tree of the id is asked for",
           f"warning: {reviewer} stayed" in p.stderr, p.stderr)
