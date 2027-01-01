@@ -1,0 +1,110 @@
+schema_version: 1
+key: bench-7
+card: bench-7
+status: complete
+diff: 1d1fb03f..391a8e51
+audited_at: 2026-12-31T22:56:00-03:00
+audited_commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+criteria:
+  - id: CS-7a
+    text: "Uma construção é inválida quando termina sem arquivo de prova."
+    altitude: cli
+    surface: "tests/eval/bench judge + table"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_no_proof_file"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_validity.py -> exit 0, 105 ok lines, 0 FAIL, all green"
+  - id: CS-7b
+    text: "Uma construção é inválida quando termina sem registro de tokens."
+    altitude: cli
+    surface: "tests/eval/bench rebuild"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_rebuild.py (NO_USAGE cases); tests/test_bench_historical.py::test_missing_data; tests/test_bench_validity.py::test_usage_limit_of_a_build"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh bench_rebuild bench_judge bench_historical bench_bounce -> 5 de 5 arquivos, tudo verde"
+  - id: CS-7c
+    text: "Uma construção é inválida quando termina com plugins diferentes dos declarados."
+    altitude: cli
+    surface: "tests/eval/bench rebuild"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_rebuild.py::test_declared_red_test and the 'plugin missing' / 'a plugin loaded twice' cases"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh bench_rebuild ... -> 5 de 5, tudo verde"
+    note: >
+      The test runs with --no-redo. The redo does not depend on the kind of
+      invalidity (it reads record.valid) and is shown for other kinds.
+  - id: CS-7d
+    text: >
+      Uma construção é inválida com `needs-human` cujo motivo é do ambiente
+      (cota de uso, Docker parado, sessão morta).
+    altitude: cli
+    surface: "tests/eval/bench judge + table"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_stopped_by_the_environment, ::test_stopped_by_unreadable, ::test_usage_limit_of_a_judgment, ::test_prompt"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    note: >
+      The cause is what the judge declares in `stopped_by`. Whether the real
+      proof-reviewer writes that key is not verified (fake judge only); the spec
+      records this as a risk to check at the noise step (CS-8).
+  - id: CS-7e
+    text: "A bancada a refaz uma vez."
+    altitude: cli
+    surface: "tests/eval/bench rebuild / judge"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_declared_red_test, ::test_invalid_judgment, ::test_shared_budget, ::test_no_redo, ::test_redo_that_cannot_start, ::test_bounce, ::test_historical"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde"
+    note: >
+      On usage limit or Docker down the redo waits for the next call (a recorded,
+      vetoable decision in the spec).
+  - id: CS-7e-record
+    text: "o registro mostra uma refação (declared red test)."
+    altitude: cli
+    surface: "build record (redo_of) and tests/eval/bench table (redos=N)"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_declared_red_test, ::test_invalid_judgment"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+  - id: CS-7f
+    text: >
+      Na segunda invalidez o item sai da comparação em todos os braços e aparece
+      na tabela como descartado, com o motivo.
+    altitude: cli
+    surface: "tests/eval/bench table --run <name>"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_declared_red_test (declared red test), ::test_discarded_build, ::test_invalid_judgment, ::test_no_proof_file"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+  - id: CS-7g
+    text: "Um `needs-human` que é julgamento conta como não provado."
+    altitude: cli
+    surface: "tests/eval/bench judge + table"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_validity.py::test_needs_human_that_is_a_judgment"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    note: >
+      Closes the gap of the first audit: the proof text carries the usage limit,
+      dead session and crashed session phrases with stopped_by none; the
+      judgment is valid and the table shows 'needs-human (not proven)'.
+notes:
+  - "Run in the foreground: tests/run-all.sh bench_validity, and bench_rebuild bench_judge bench_historical bench_bounce (also picks bench_judge_blind). Full suite not run."
+  - "Red by ordering: tests/test_bench_validity.py is a new file in the diff; the base code was not executed."
+  - "Changes in the other bench tests (--no-redo, redo_of, stopped_by in fixtures, a fresh world in test_judge_version) remove or weaken no assertion."
