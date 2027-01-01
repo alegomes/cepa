@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: no session in a WeGo repository used any of its 6 agents in 30 days (0 of 691 token records). One file changed under a docs/discovery folder in that time (wego-product). 16 such files exist on disk in three repositories (7 + 8 + 1)
 use_source: token_usage events (field por_agente, agents named discovery:*) in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30, and docs/discovery under ~/coding/wego
+measure:
+  use: {source: telemetry, agent: ["discovery:assumption-tester", "discovery:discovery-lead", "discovery:epic-briefer", "discovery:evidence-auditor", "discovery:opportunity-framer", "discovery:user-researcher"]}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a folder per card, docs/discovery/<card>/, ending in handoff.md, and the card moving across a seven-column board
 pieces:
   - discovery/agents

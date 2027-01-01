@@ -9,6 +9,10 @@ evidence: It produced the number behind an open decision of the next version. Th
 evidence_source: docs/spec/bancada-de-medicao.md (section Problema) and docs/next-major-version.md, section 5.3
 use_30d: 691 session records in WeGo repositories and their worktrees and 545 in cepa, 2026-11-30 to 2026-12-30, written automatically at session end
 use_source: token_usage events in ~/.claude/cepa-telemetry (field por_agente holds the split by agent), repository names starting with wego- counted apart from cepa
+measure:
+  use: {source: telemetry, event: token_usage, note: "written automatically at session end, not a call of cepa tokens"}
+  benefit: {not_measured: "no record of a decision the numbers changed"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a table per agent in the terminal when cepa tokens is typed, and one token_usage line per session in the event record
 pieces:
   - common/bin/cepa-tokens

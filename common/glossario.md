@@ -36,10 +36,11 @@ detalhe técnico, use a tradução.
   pronto
 - **fio condutor** — o caminho de ponta a ponta que atravessa o harness inteiro
 - **carimbo** — aprovação dada sem verificação real
-- **porteiro** — o processo que autoriza cada passo de uma onda do Maestro
-- **onda / slice / fork point** — lote de trabalho paralelo do Maestro e seus
-  pontos de divisão
-- **merge train** — a fila em que os ramos de uma onda são integrados
+- **porteiro** — o processo que autorizava cada passo de uma onda do plugin
+  maestro, removido em 2026-12-30 (volta: tag `before-maestro-removal`)
+- **onda / slice / fork point** — lote de trabalho paralelo de um plano de ondas
+  (`parallel-waves`) e seus pontos de divisão
+- **merge train** — a fila em que os ramos de uma onda eram integrados
 - **drenar / drain** — processar em lote toda uma coluna do board
 - **shadow-mode** — rodando sem poder bloquear nada, só observando
 - **nulo explícito** — obrigar a declarar "não se aplica" em vez de omitir

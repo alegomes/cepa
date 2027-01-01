@@ -4,7 +4,7 @@ The PreToolUse hook that enforces per-agent write allowlists. Six
 instances ship across topologies (`build-team`, `build-hex`,
 `discovery`, `design`, `docs`, `marketing`); each has the same structure
 with a different `PLUGIN_NAME` constant and `ALLOWED_WRITES` table.
-(`build-solo` and `maestro` ship no path-lock; see
+(`build-solo` ships no path-lock; see
 [`hooks.md`](hooks.md)#every-hook-the-marketplace-ships.)
 
 It has two companions that close its blind spots — covered in

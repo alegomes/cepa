@@ -1,0 +1,51 @@
+id: bench-10
+verdict: OK-WITH-NOTES
+reviewed_commit: b7d8e7be..b0cc0376
+notes: |
+  SEGUNDA PASSADA, 197664e7..b0cc0376 (frase do README e casos novos de teste; tests/eval/bench
+  igual). Nada a consertar.
+  A nota 1 abaixo esta resolvida em 3aa265f6: a frase agora diz o que o codigo recusa.
+  Testes: 81 linhas so acrescentadas, nenhuma assercao retirada ou afrouxada, nenhuma vazia que eu
+  visse. `tests/run-all.sh --quick bench_blind_read` tres vezes seguidas: "tudo verde" nas tres.
+  O `git` de mentira no PATH fica dentro da pasta temporaria do teste e so vale para o processo do
+  comando; nao le nem grava configuracao da maquina. Nao sobrou tests/blind-*, "my out", `pwned`
+  nem `told`. Suite inteira nao rodada.
+
+  A. Sem conserto. O caso "spelled in another case" e pulado, sem aviso, em disco que diferencia
+     maiusculas; la, a break que compara a pasta so pelo nome fica sem teste que a pegue.
+  B. Sem conserto. O caso do `git` de mentira precisa de /bin/sh e de uma pasta temporaria que
+     permita executar; vale no macOS e no Linux comum.
+
+  Breaks: o orquestrador informa a secao no relatorio do autor, com as 15 breaks vistas vermelhas,
+  cada uma num teste nomeado. Nao li o relatorio nem refiz as breaks.
+
+  PRIMEIRA PASSADA, b7d8e7be..197664e7 (as notas 2 a 6 continuam valendo, sem exigir conserto):
+
+  O comando faz o que o CS-10 pede. Nao achei caminho pelo qual o pacote, o formulario ou o stdout
+  digam de que braco um diff sorteado veio. A saida antiga do `table` nao muda (`judged_paths` so
+  extrai o pathspec que `diff_lines` ja montava). Escopo contido.
+  `tests/run-all.sh --quick bench_blind_read bench_table`: verde (30 arquivos). Suite inteira nao
+  rodada.
+
+  1. CONSERTAR (so texto, ou codigo se a recusa for desejada). tests/eval/README.md, secao "The
+     blind read": diz que a pasta fica "outside the bench home and this checkout". O codigo so
+     recusa a pasta que CONTEM a chave (`blind_read`, `within(key, folder)`). Num run de brinquedo,
+     `--blind-read <home>/r1/inside-the-run` saiu com 0 e gravou os 13 arquivos; os proprios testes
+     usam pastas dentro do bench home. O CS-10 ("chave fora da pasta") esta atendido. Bastaria
+     trocar a frase por "that does not hold the key, and outside this checkout".
+
+  Sem exigir conserto:
+  2. `within(folder, CEPA)` recusa so este checkout. Rodando de uma worktree, a arvore principal do
+     Cepa e as outras worktrees sao aceitas.
+  3. `blind_answers`: `Answer: yes` (maiuscula) nao casa e o numero sai como "unanswered". Recusa
+     o formulario inteiro, nao conta errado; `re.IGNORECASE` resolveria se incomodar.
+  4. Formulario nao leva a semente: apagada a chave e sorteado de novo, um formulario antigo seria
+     somado contra a chave nova sem aviso. Exige apagar a chave de proposito.
+  5. O filtro de nomes cobre bracos, `build-hex` e configuracoes da chave, como a especificacao
+     decidiu; `cepa`, `proof-reviewer` ou `pair-dev` num diff passariam. E o risco ja registrado de
+     arquivo de processo fora das pastas excluidas. Binario aparece so como "Binary files differ".
+  6. Escrita que falha no meio deixa diffs sem chave; a proxima chamada recusa a pasta nao vazia.
+     Nada se perde.
+
+  Breaks: o orquestrador informa a secao no relatorio (cerca de 60 vistas vermelhas, duas nao
+  feitas por exigirem escrita em /etc). Nao li o relatorio nem refiz as breaks.

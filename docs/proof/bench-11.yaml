@@ -1,0 +1,50 @@
+schema_version: 2
+card: bench-11
+verdict: proven
+proof_level: full
+reviewed_at: 2027-01-01T07:24:06-03:00
+base_commit: 24a2fc25
+head_commit: 4755176ba95d3cea51baa9ac0509286e02f9b585   # last commit with code or tests: 0e9d8ee3
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (table, records_digest, read_result, run_branches, clean, item_lines, argparse of clean)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records; a few cases load the real module and stub one call (read_bytes, git, read_record) to force an error
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "Third proof. Checked before carrying anything over: git diff 5475e8ae HEAD -- tests/eval/bench is empty; under tests/ only tests/test_bench_clean.py changed (0e9d8ee3), and no assertion was weakened: cases added, 'no readable result' substring turned into an exact (code, stdout, stderr) match, '{}' case kept, 'not deleted: ' narrowed to 'not deleted: error: ', the env/loader lines moved into load_bench and home_of."
+        - "cepa mutate bench-11 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 233 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-11.yaml:1-83 docs/pair-review/bench-11.yaml:1-19 docs/pair-review/bench-11.yaml:21-32 docs/pair-review/bench-11.yaml:34-39 docs/pair-review/bench-11.yaml:41-52 docs/pair-review/bench-11.yaml:54-55 docs/pair-review/bench-11.yaml:57-58 docs/pair-review/bench-11.yaml:60 docs/pair-review/bench-11.yaml:62-71 docs/pair-review/bench-11.yaml:73-78 docs/pair-review/bench-11.yaml:80-85 docs/pair-review/bench-11.yaml:87-94 docs/pair-review/bench-11.yaml:96-101 docs/pair-review/bench-11.yaml:103-104 docs/proof/bench-11.yaml:1-53 docs/spec/bancada-de-medicao.md:174-178"
+        - "GREEN, throwaway worktree at 4755176b: cepa-isolate -- tests/run-all.sh --quick bench -> 39 of 39 files, 'tudo verde'. Unperturbed copy in the break runner: test_bench_clean.py 98 ok, 0 FAIL."
+        - "The two survivors of the second proof, run again, now RED in test_bench_clean: c-missing-any (`not said.get(\"records_sha256\")` -> `not said`), 2 FAIL ('result no digest: refused'); d-except-narrow (`except OSError` -> `except PermissionError` in records_digest), 1 FAIL ('a read that fails: refused, named')."
+        - "RE-RUN, each RED in test_bench_clean (19, several not tried before): missing digest tested with `is None`; digest comparison removed; unreadable record skipped; record content dropped, or replaced by its length; `except Refused` widened in read_result and in the branch listing; `returncode` -> `returncode > 0` at rev-parse, for-each-ref and branch -D; --git-dir -> --show-toplevel; `[0-9]+` -> `[0-9]*` and -> `\\d+`; lexists -> exists; `continue` after a non-repo removed; branch -D -> -d; tree filter `build_id not in ids` -> `not ids`; mine/others; --run no longer required."
+        - "The replacements were written again for this proof (the earlier runners were not kept). Copies cloned from the throwaway tree, with the scratch directory of bench and of the test pointed at a private one."
+        - "CARRIED from the second proof (5475e8ae), not run again: the rest of its 94 RED breaks (records_digest sources, table, read_result, run_branches, clean output lines and exit codes, argparse, item_lines, the last RED only in test_bench_validity.py). The command is byte for byte the same and no test case was removed."
+        - "Equivalent, carried, d-no-from: `from None` only drops the exception chain; main prints str(e) alone."
+        - "Equivalent, carried, rb-suffix-only: ids are secrets.token_hex(4), with no '-', so re.sub returns an id unchanged and `short in ids` adds nothing."
+        - "Equivalent, carried, c-ids-nofilter: the extra ids are whole file names such as '<id>.json.tmp'; no branch or tree of the bench has such a name."
+        - "Equivalent, carried, d-isfile-exists: differs only if a directory stands at key.jsonl, excluded-paths.txt or a record name; nothing creates one."
+        - "Equivalent, carried, d-no-sort: paths are appended from fixed names and globs of an unchanged directory, which keep their order between two calls; sorted only guards against another file system."
+        - "Equivalent, carried, c-no-sorted: only the order of the 'removed tree' lines, which neither spec nor README promises."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (item_lines only through test_bench_validity.py, carried)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "carried from the second proof, tests/eval/bench unchanged since. Real command, private scratch directory: result.json without digest, digest 5, null, NUL, 100000 '[' (RecursionError), a missing run, builds/ with mode 0, excluded-paths.txt with mode 0 -> exit 2, nothing on stdout, the branch of the run stays."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "PROVEN. No defect found. The two breaks without a test of the second proof now turn test_bench_clean red, 19 other breaks re-run are red, the remaining caught breaks are carried over with the command unchanged, and the six other survivors change no behaviour. Not run: full suite (supervisor), any real bench run."

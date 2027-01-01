@@ -1,0 +1,72 @@
+schema_version: 1
+key: bench-10
+card: bench-10
+status: complete
+diff: b7d8e7be..b0cc0376
+audited_at: 2027-01-01T05:48:39-03:00
+audited_commit: b0cc03767c5648a626bd51d39b31a6f80f02a071
+criteria:
+  - id: CS-10a
+    text: >
+      `bench table --blind-read <pasta>` escreve 12 arquivos de diff, 4 por braço,
+      sorteados com semente gravada, numerados de 1 a 12 em ordem embaralhada, e um
+      formulário com a pergunta "eu faria o merge disto como está?" por diff.
+    altitude: cli
+    surface: "tests/eval/bench table --run --blind-read"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_blind_read.py::test_draw, ::test_default_seed, ::test_form, ::test_diff_bytes, ::test_git_told_around_the_command, ::test_excluded_path_is_a_name, ::test_odd_records, ::test_folder_with_a_space"
+      layer: cli
+    evidence: verified
+    run: "python3 tests/test_bench_blind_read.py -> rc=0, 190 ok lines, 0 failure(s); tests/run-all.sh --quick bench_blind_read bench_table -> arquivos rodados: 30 de 30, tudo verde (test_bench_blind_read.py 15s, test_bench_table.py 2s)"
+    note: >
+      The form asks "Would I merge this as is?", in English, while the criterion
+      quotes the question in Portuguese. Judged met: it is the same question, asked
+      once per diff (test_form asserts the whole form), and the spec records the
+      language under "Decided without asking", open to the owner's veto. A veto
+      would change one string and test_form. The answers already accept sim and
+      não. "4 por braço" is met by 4 items shown in the three arms, also recorded
+      there.
+  - id: CS-10b
+    text: >
+      O arquivo que liga número a braço fica fora da pasta.
+    altitude: cli
+    surface: "tests/eval/bench table --run --blind-read"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_blind_read.py::test_draw, ::test_refusals"
+      layer: cli
+    evidence: verified
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
+  - id: CS-10c
+    text: >
+      `bench table --blind-answers <arquivo>` soma as respostas por braço e as
+      imprime ao lado da tabela, fora da regra de decisão.
+    altitude: cli
+    surface: "tests/eval/bench table --run --blind-answers"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_blind_read.py::test_answers (the plain table, decision included, unchanged and followed by the counts), ::test_bad_answers, ::test_bad_key"
+      layer: cli
+    evidence: verified
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
+  - id: CS-10d
+    text: >
+      Red test: `tests/test_bench_blind_read.py`: a pasta gerada tem 12 diffs e
+      nenhum deles nem o formulário contêm nome de braço ou de configuração; a chave
+      está fora da pasta e mostra 4 por braço; a mesma semente gera a mesma ordem.
+    altitude: cli
+    surface: "tests/eval/bench table --run --blind-read"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_blind_read.py::test_draw, ::test_eligibility"
+      layer: cli
+    evidence: verified
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
+notes:
+  - "Run in the foreground at b0cc0376. Full suite not run (belongs to the supervisor)."
+  - "Red before the change was not executed (no checkout of the base allowed). The test file is new and the base parser of table has neither --blind-read nor --blind-answers."
+  - "The name filter covers the arms, build-hex and the configurations of the run's key, as decided in the spec. Other process words in a client diff (cepa, proof-reviewer, pair-dev) would pass it."
+  - "Since the audit at 3aa265f6 only tests/test_bench_blind_read.py changed among code and tests (81 lines added, 0 removed); tests/eval/bench is identical. No criterion lost its demonstration."
+  - "This audit ran no mutants. It did not check that the new cases turn red on the breaks listed in docs/proof/bench-10.yaml; that file still says unproven at 598680b8 and is for the next proof. No blind read was drawn over a real run."
+  - "Out of scope and not audited: clean and result file (bench-11), --aggregate (bench-12)."

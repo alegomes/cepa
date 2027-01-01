@@ -1,0 +1,81 @@
+schema_version: 1
+key: bench-9
+card: bench-9
+status: complete
+diff: 4499b5ba..8d305785
+audited_at: 2027-01-01T03:39:02-03:00
+audited_commit: 8d305785b90b9ba43d5089680b0bab938e68c5d6
+criteria:
+  - id: CS-9a
+    text: >
+      `bench table` imprime, por item e por braço: veredito de primeira passada,
+      devoluções, veredito final, tokens ponderados, tempo, testes editados ou
+      apagados depois de escritos, tamanho do diff, linhas de teste por linha de
+      código, versões e modelo, e quantas recusas o `proof-verdict-guard` fez no
+      julgamento.
+    altitude: cli
+    surface: "tests/eval/bench table --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_table.py::test_measures, ::test_bounces, ::test_diff, ::test_needs_human_is_not_proven, ::test_extra_arm, ::test_build_record_counts; tests/test_bench_historical.py::test_tests_rewritten, ::test_judge_and_bounces, ::test_rounds_of_one_file, ::test_no_new_round, ::test_rounds_of_several_files, ::test_round_without_an_answer, ::test_resume_without_timestamp, ::test_rewrites_of_a_resumed_proof (the fields rebuild records)"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_table bench_historical bench_validity -> ok tests/test_bench_table.py, ok tests/test_bench_historical.py, arquivos rodados: 31 de 31, tudo verde"
+    note: >
+      The table tests feed `table` records and telemetry written by hand. A plugin
+      without a version prints as "<name> unknown" (test_measures). An rm of only
+      glob characters removes no test (test_tests_rewritten).
+  - id: CS-9b
+    text: >
+      Depois imprime, para A contra B e para A contra C: quantos itens só um dos
+      dois provou de primeira, o resultado do teste do sinal unilateral a 5% com a
+      conta escrita, o custo do outro braço como percentual de A com a conta
+      escrita, e a linha da tabela de decisão da seção 8.4 que se aplica.
+    altitude: cli
+    surface: "tests/eval/bench table --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_table.py::test_a_wins_7_to_1, ::test_3_to_2_cheap, ::test_margins, ::test_margin_beats_cost, ::test_seventy, ::test_unfinished, ::test_absent_arm, ::test_no_cost_of_a, ::test_discarded, ::test_nothing_counted, ::test_first_of_two_builds"
+      layer: cli
+    evidence: verified
+    run: "same run: ok tests/test_bench_table.py (2s), tudo verde"
+    note: >
+      With an unfinished item, no counted item or a record of A without the cost of
+      its first pass, `table` prints "no decision" and no figure, as declared in
+      "Decided without asking".
+  - id: CS-9c
+    text: "Por último, a linha sobre C contra B."
+    altitude: cli
+    surface: "tests/eval/bench table --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_table.py::test_c_against_b (equal, more, fewer; asserts it is the end of the output)"
+      layer: cli
+    evidence: verified
+    run: "same run: ok tests/test_bench_table.py (2s), tudo verde"
+  - id: CS-9d
+    text: >
+      Red test: três conjuntos de registros falsos. Com A ganhando 7 a 1, a saída
+      diz que a hierarquia fica. Com 3 a 2 e o braço B custando 59% de A, diz que a
+      hierarquia é aposentada para o `build-hex`. Com 3 a 2 e B custando 85%, diz
+      que fica com o registro "sem diferença grande de qualidade, sem economia
+      grande". Cada saída traz a conta do teste do sinal e do percentual.
+    altitude: cli
+    surface: "tests/eval/bench table --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_table.py::test_a_wins_7_to_1, ::test_3_to_2_cheap, ::test_3_to_2_dear"
+      layer: cli
+    evidence: verified
+    run: "same run: ok tests/test_bench_table.py (2s), tudo verde"
+    note: >
+      The output is in English (owner's rule). The sign-test line of the 3 to 2
+      outputs is asserted in test_3_to_2_cheap; test_3_to_2_dear, with the same
+      verdicts, asserts the cost and the decision lines.
+notes:
+  - "Run in the foreground at 8d305785: tests/run-all.sh --quick bench_table bench_historical bench_validity -> 31 de 31, tudo verde. The runner prints one line per file, not the number of assertions. Full suite not run (belongs to the supervisor)."
+  - "Red before the change was not executed. tests/test_bench_table.py is a new file and the base docstring of table said the measures and the decision were not there."
+  - "Re-audit after 44904055: the first-pass cost of A cuts the bounces by round of the proof-reviewer. A scan of the local proof-reviewer transcripts (1820 files, counts only) found the marker rounds_of relies on, a user event of origin coordinator after a delivered report, 228 times."
+  - "Re-audit at 8d305785: tests/eval/bench is unchanged since 44904055; the added cases in test_bench_table and test_bench_historical remove no assertion (the one changed expectation is the diff size, +19 in 18 files to +20 in 19, for a new NOTES.MD fixture)."
+  - "No mutants were run. No real run was read end to end: the local runs hold only the frozen list."
+  - "Out of scope and not audited: blind read (bench-10), clean and result file (bench-11), --aggregate (bench-12)."

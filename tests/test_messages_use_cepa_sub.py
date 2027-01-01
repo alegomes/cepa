@@ -367,7 +367,7 @@ def test_scanner():
           not hits('print("common/bin/cepa-<subcommand> common/bin/cepa-*")')
           and not scan_shell("s", 'ls "$DIR"/cepa-* common/bin/cepa-<subcommand>\n'))
     check("the Python scan reads every shipped folder",
-          {"common/bin/cepa-run", "common/hooks/_modes.py", "maestro/bin/maestro-programs",
+          {"common/bin/cepa-run", "common/hooks/_modes.py",
            "build-hex/hooks/proof-verdict-guard.py", "board-flow/bin/waivers.py"}
           <= {r for r, _ in shipped_python()})
     check("the Python scan reads the folders outside the build teams",
@@ -404,7 +404,7 @@ def test_scanner_edges():
     check("the Python scan reads every folder that has Python",
           {"board-flow/bin", "build-hex/bin", "build-hex/hooks", "build-solo/bin",
            "build-team/bin", "build-team/hooks", "common/bin", "common/hooks",
-           "design/hooks", "discovery/hooks", "docs-topology/hooks", "maestro/bin",
+           "design/hooks", "discovery/hooks", "docs-topology/hooks",
            "marketing/hooks", "review-gate/hooks"}
           <= {r.rsplit("/", 1)[0] for r, _ in shipped_python()})
     check("the scanner accepts a longer word, a dot or hyphen before, more name after",
@@ -479,13 +479,12 @@ def test_sources():
           sum(not w.endswith(" command") for w, _ in shown) > 20, len(shown))
     commands = {w.split(" ")[0]: t for w, t in shown if w.endswith(" command")}
     expected = {"board-flow", "build-hex", "build-solo", "build-team", "common",
-                "design", "discovery", "docs-topology", "maestro", "marketing",
+                "design", "discovery", "docs-topology", "marketing",
                 "review-gate"}
     found_folders = {w.split("/", 1)[0] for w in commands}
     check("the scan read the command descriptions, each on one line",
           expected <= found_folders
-          and {"common/commands/run-review.md", "common/commands/whereami.md",
-               "maestro/commands/run.md"} <= set(commands)
+          and {"common/commands/run-review.md", "common/commands/whereami.md"} <= set(commands)
           and all(t.strip() not in ("", "|", ">", "|-", ">-") for t in commands.values()),
           commands)
     bad = [hit for where, text in shown for hit in scan_text(where, text)]

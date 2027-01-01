@@ -9,6 +9,10 @@ evidence: The strategy review of 2026-12-24 was corrected after its panel (7 cri
 evidence_source: docs/reviews/2026-12-24-painel-is-cepa-worth-it.md, docs/strategy-is-cepa-worth-it.md (section 8.4), BACKLOG.md (section on /common:gauntlet)
 use_30d: 2 panels, 2026-11-30 to 2026-12-30 (1 in wego-product on 2026-12-08, 1 in cepa on 2026-12-24), each with 7 critics. The design competition is not recorded
 use_source: advisors_run events in ~/.claude/cepa-telemetry. Measuring the competition would need an event at the end of /common:gauntlet
+measure:
+  use: {source: telemetry, event: [advisors_run, gauntlet_run]}
+  benefit: {not_measured: "no record of a decision a panel changed"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a report with what the critics agree on, the named disagreements and the proposals in order. Six past panels are kept as files in docs/reviews/
 pieces:
   - common/commands/advisors.md

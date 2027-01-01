@@ -2,7 +2,7 @@
 
 Boa parte das suítes daqui são scripts: funções `test_*(tmp)` chamadas por um
 `main()` que cria o diretório temporário e passa adiante
-(`python3 tests/test_maestro_run_colors.py` → "all green"). O pytest coleta essas
+(`python3 tests/test_x.py` → "all green"). O pytest coleta essas
 mesmas funções pelo nome, vê o parâmetro `tmp` e procura uma fixture com esse
 nome — não acha, e reporta 4 ERROs que parecem teste quebrado sem nenhum teste
 quebrado. Suíte que reporta vermelho sem defeito ensina a ignorar vermelho.
@@ -21,8 +21,8 @@ from _isolated_telemetry import isolate
 # telemetria precisa ser pedido aqui também. Ver tests/_isolated_telemetry.py.
 isolate()
 
-# Os subdiretórios que o main() de test_maestro_run_colors.py cria antes de
-# chamar as funções: cada cenário de poll precisa do seu, senão um vaza no outro.
+# Os subdiretórios que um main() cria antes de chamar as funções: cada cenário
+# precisa do seu, senão um vaza no outro.
 SUBDIRS = "a b c d e f g".split()
 
 

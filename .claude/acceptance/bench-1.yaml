@@ -1,0 +1,104 @@
+schema_version: 1
+key: bench-1
+card: bench-1
+status: complete
+diff: eb423c45..edfcf549
+audited_at: 2026-12-31T06:44:21-03:00
+criteria:
+  - id: CS-1
+    text: >
+      `bench judge` lança uma sessão com os plugins `build-hex` e `common` ligados
+      só nela, numa worktree cujo `.claude/topology` diz `build-solo` e noutra em
+      que o arquivo não existe. Nas duas, a sessão termina com um arquivo de prova
+      cujo `verdict` é `proven`, `unproven` ou `needs-human`, e o registro do
+      julgamento mostra que os hooks `proof-verdict-guard` e `proof-isolate-guard`
+      estavam carregados.
+    altitude: cli
+    surface: "tests/eval/bench judge <build-id> --run <name>"
+    demonstrated_by:
+      test: tests/test_bench_judge_real_claude.py
+      layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
+      evidence: verified
+      run: >
+        Real claude, run at d2ee859c (not rerun; git diff d2ee859c..edfcf549 is
+        empty for tests/eval/bench, common/, build-hex/ and the real-claude
+        test): python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines
+        (7 checks for [solo] and 7 for [none], none skipped), 0 FAIL,
+        "all green", exit=0. Fake claude, run at edfcf549 in the foreground:
+        python3 tests/test_bench_judge.py -> 528 "ok" lines, 0 FAIL,
+        "all green", exit=0.
+    verdict: complete
+    notes:
+      - >
+        The judged directory is a standalone clone, not a linked worktree. The
+        deviation is declared in the last bullet of "Decided without asking" of
+        the spec; that bullet was added by this same diff and is open to the
+        owner's veto. The topology property of the criterion is exercised.
+      - >
+        `hooks_loaded` is inferred: script names come from the manifests of the
+        plugins the session declared, and count only when the session registered
+        that many hooks and at least one hook_started event appeared. The session
+        itself does not name each hook.
+      - >
+        996f8ec9 adds a validity condition (the stream must show a delegation to
+        build-hex:proof-reviewer) and stricter stale-proof refusals. Both real
+        cases exit 0 under them. The refusals are exercised with the fake claude
+        only, which is enough: CS-1 does not ask for them.
+      - >
+        996f8ec9..9729887b changes tests/eval/bench in four places: no retry in
+        new_judgment_dir, the last `system/init` event wins in read_stream, no
+        isinstance check in yaml_field, and the --timeout help text. None
+        changes what CS-1 asks for; both real cases were rerun at 9729887b.
+      - >
+        6c01e4a2 adds refusals before the launch, makes a stream without a
+        result event and a repeated verdict key invalid, launches `claude` by
+        its absolute path and drops the worktree-list check before removing
+        /tmp/proof-<id>. None changes what CS-1 asks for; both real cases exit 0
+        and leave no clone or worktree behind.
+      - >
+        3e084274 changes how the logs are read (an unreadable one becomes a
+        reason in the record), makes an error after the launch exit 1 with one
+        line and unlocks directories before removing the clone. None changes
+        what CS-1 asks for; both real cases were rerun at 3e084274.
+      - >
+        e2aca621 moves the removal of the reviewer's worktree into
+        remove_clone, after the permissions of the clone are unlocked, and
+        warns when that tree stays. None changes what CS-1 asks for; both real
+        cases were rerun at e2aca621 and leave no clone or worktree behind.
+      - >
+        6d5fdbe8 changes only tests/test_bench_judge.py among code files (new
+        cases with the fake claude). None changes what CS-1 asks for.
+      - >
+        f8359907 changes remove_clone in tests/eval/bench: the reviewer's tree
+        that stays is warned also when git cannot list the clone's worktrees.
+        None changes what CS-1 asks for; both real cases were rerun at f8359907
+        and leave no clone or worktree behind.
+      - >
+        e159e6c4 changes remove_clone in tests/eval/bench: whatever stays at
+        /tmp/proof-<id> is warned, without asking git, and the warning text
+        changed. None changes what CS-1 asks for; both real cases were rerun at
+        e159e6c4 and leave no clone or worktree behind.
+      - >
+        HEAD 94ccb814 (answer to the fifth proof) makes tests/eval/bench print
+        to stderr through `tell`, so a closed stderr costs neither the record,
+        the cleanup nor the exit code. None changes what CS-1 asks for; both
+        real cases were rerun at 94ccb814 and their clone and worktree checks
+        pass.
+      - >
+        HEAD 498530dd (answer to the sixth proof) makes `tell` cover stdout and
+        stderr when a stream is closed, read-only or a pipe nobody reads,
+        including the help and usage output. None changes what CS-1 asks for;
+        both real cases were rerun at 498530dd and pass.
+      - >
+        HEAD 5865fb45 (answer to the pair review) captures the argparse help and
+        usage output and prints it through `tell`. None changes what CS-1 asks
+        for; both real cases were rerun at 5865fb45 and pass.
+      - >
+        HEAD d2ee859c (answer to the seventh proof) replaces a closed stream
+        with a devnull that takes any text in any locale (`nowhere`) and
+        deepens the nesting input of the fake-claude checks. None changes what
+        CS-1 asks for; both real cases were rerun at d2ee859c and pass.
+      - >
+        HEAD edfcf549 (answer to the eighth proof) changes only
+        tests/test_bench_judge.py among code files (two new checks with the
+        fake claude). None changes what CS-1 asks for.

@@ -5,10 +5,14 @@ promise: A session declares one kind of work and can write only what that kind o
 pain: The owner starts specifying a feature, jumps into building it, dives into small adjustments and writes documentation before the build is finished. Each detour looked reasonable when it was approved.
 group: session
 state: partial
-evidence: None. Refusals by the write gate are not recorded, so nothing shows how often it holds a session in its mode
-evidence_source: common/hooks/write-mode-gate.py (only the two warning events are emitted)
+evidence: None. Refusals by the write gate were not recorded in the window of the hand reading (they are recorded since 2026-12-30), so nothing from that window shows how often it holds a session in its mode
+evidence_source: common/hooks/write-mode-gate.py (two warning events, and its refusals since 2026-12-30)
 use_30d: 19 mode files written since 2026-11-30 and still on disk (11 WeGo, 8 cepa, 14 of them construction). The opening menu was shown 25 times in WeGo and answered with one of its options once (1 / 25 = 4%). The write gate warned 96 times in WeGo that it could not read a command's target. 14 detours captured in two WeGo repositories
 use_source: .claude/session-mode files under ~/coding/wego and ~/cepa-worktrees, mode_menu.* and modo_escrita_* events in ~/.claude/cepa-telemetry (wego-* only), dated lines in .claude/deviations.md
+measure:
+  use: {source: telemetry, event: "mode_menu.shown", note: "the menu the hook itself shows, not a mode the owner chose"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: [write-mode-gate, refactor-gate, reflection-gate]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a line with the mode and its exit condition in every turn, a refusal naming the mode when a write falls outside it, and a list of captured detours in the final report
 pieces:
   - common/hooks/session-mode.py
@@ -22,7 +26,7 @@ pieces:
   - docs/modos-de-trabalho.md
 harness_needs: [inject text on every prompt, refuse a file write before it runs, refuse a shell command before it runs, pass a setting from the launcher into the session]
 next_version: keep
-next_version_note: Second stage on Pi, together with the conductor. Record refusals first, since today only warnings are counted. Deploy mode and the menus of four modes were never built.
+next_version_note: Second stage on Pi, together with the conductor. Count its refusals first (recorded since 2026-12-30). Deploy mode and the menus of four modes were never built.
 ---
 ## How it works
 

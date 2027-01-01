@@ -1,0 +1,68 @@
+schema_version: 1
+key: bench-4
+card: bench-4
+status: complete
+diff: f226907c..b99b38ae
+audited_at: 2026-12-31T18:09:47-03:00
+audited_commit: b99b38ae71e9c13eb78480d73289da846e98d28d
+criteria:
+  - id: CS-4
+    text: >
+      Para cada item da lista, `bench rebuild <item> --config historical` não lança
+      sessão: monta o ramo com o diff entre o commit base e o `head_commit` da
+      primeira versão do arquivo de prova do item no git, e preenche o registro com
+      os tokens, o tempo, a versão do plugin, a versão do Claude Code e o modelo
+      lidos da sessão original.
+    altitude: cli
+    surface: "tests/eval/bench rebuild --config historical"
+    demonstrated_by:
+      test: tests/test_bench_historical.py
+      layer: cli (subprocess of tests/eval/bench over toy repos, fake records, logs and transcripts)
+    evidence: verified
+    run: >
+      At b99b38ae, foreground. `python3 tests/test_bench_historical.py` ->
+      exit 0, 144 "ok" lines, "0 failure(s)", no skip line. `git diff --stat
+      d30f1bcf -- tests/eval/bench` is empty (code unchanged); the only test
+      change since 27e01b94 reshapes the merge case (side branch born before the
+      base, skewed commit dates, list ordered by commit date).
+      `tests/run-all.sh --quick bench_historical` was last run at d30f1bcf
+      (29 of 29, green), not repeated here. Full suite not run.
+    red_by_ordering: >
+      At f226907c the test file does not exist and tests/eval/bench has no
+      occurrence of "historical" (`--config historical` would be read as a
+      configuration file that does not exist). Test and code arrive together in
+      18c4318f; the old code was not executed.
+    reported_run_not_repeated: >
+      Orchestrator, 2026-12-31: the reading function over the 30 newest real
+      client items gave tokens, time, versions and model and no invalid reason
+      (before d30f1bcf). Not repeated by the auditor.
+    sentences:
+      - sentence: "launches no session"
+        status: met
+        note: >
+          Code read: the historical path returns before any tree or launch, and
+          no configuration file is read (the test plants a broken
+          historical.yaml).
+      - sentence: "branch with the diff from base to head_commit of the first version of the proof file"
+        status: met
+        note: >
+          The list is made by the real `bench list` over a toy repo with two
+          proof versions (unproven at X, proven at Y). Asserted: branch at X,
+          files and content up to X and not Y, only new ref is bench/<id>.
+      - sentence: "record: tokens, time, plugin version, Claude Code version, model from the original session"
+        status: met
+        note: >
+          Whole record compared by value: tokens, weighted_tokens, cost,
+          started_at, duration_s from the transcript's cost-state; plugins with
+          version, claude_code_version and model from the run log's init of that
+          session. Missing values make the build invalid, one case each.
+      - sentence: "declared red test"
+        status: met
+        note: test_declared_red_test.
+    notes:
+      - >
+        Code read, no case: a non-builtin plugin listed in the init event without
+        `version` is recorded with version null and the build stays valid.
+      - >
+        "For each item of the list" is shown on one toy item; the real list was
+        not rebuilt by the auditor.

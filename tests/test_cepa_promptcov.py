@@ -14,9 +14,8 @@ Guards:
     cepa-hotspots: insufficient history becomes an explicit warning, not a disguised
     heuristic);
   - missing file → exit 2;
-  - REAL run over maestro/commands/program-plan.md × tests/test_program_plan_sweep.py
-    (the pair that motivated the tool) comes out with full coverage — if this breaks,
-    it is a real regression in P1, not only in this script.
+  - run over the pair of files in tests/fixtures/promptcov/ (the example of
+    `cepa promptcov --help`) comes out with full coverage, family by family.
 """
 
 import subprocess
@@ -148,18 +147,18 @@ def main():
         check("--json nomeia uncovered corretamente",
               data.get("uncovered") == ["sweep:beta"], data)
 
-    # ── real run over the real pairs ─────────────────────────────────────
-    # The same command carries TWO families of annotation (`sweep`, of the sweep
-    # mode, and `from-plan`, of the queue → waves promotion), each with its own
-    # regression test. Without `--tag` the crossing measures one test against the
-    # other's checkpoints and accuses a lack that does not exist — which is exactly
-    # what the filter exists to avoid.
-    real_cmd = REPO / "maestro" / "commands" / "program-plan.md"
-    for family, file in (("sweep", "test_program_plan_sweep.py"),
-                             ("from-plan", "test_program_plan_from_plan.py")):
-        r = run(real_cmd, REPO / "tests" / file, ["--tag", family])
-        check(f"run real: program-plan.md × {file} cobre tudo de `{family}`",
-              r.returncode == 0, r.stdout)
+    # ── the pair on disk that `--help` cites ─────────────────────────────
+    # The command carries TWO families of annotation (`sweep` and `carry`);
+    # `--tag` measures one family at a time.
+    fixture = REPO / "tests" / "fixtures" / "promptcov"
+    for family, total in (("sweep", 2), ("carry", 1)):
+        r = run(fixture / "command.md", fixture / "test_command.py", ["--tag", family])
+        check(f"fixture pair covers every `{family}` checkpoint",
+              r.returncode == 0
+              and f"{total}/{total} checkpoint(s) coberto(s)" in r.stdout, r.stdout)
+    r = run(fixture / "command.md", fixture / "test_command.py")
+    check("fixture pair: 3/3 without --tag",
+          r.returncode == 0 and "3/3 checkpoint(s) coberto(s)" in r.stdout, r.stdout)
 
     print()
     if FAILURES:

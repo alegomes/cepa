@@ -1,0 +1,3199 @@
+#!/usr/bin/env python3
+"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list`, `rebuild`,
+`judge`, `table` and `clean`.
+
+    tests/eval/bench list --run <name> --repo <path>... [--n 30]
+    tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
+                     [--no-redo]
+    tests/eval/bench rebuild --all --run <name> [--timeout SEC]
+    tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
+                     [--bounce] [--bounce-timeout SEC] [--no-redo]
+    tests/eval/bench table --run <name> [--noise | --blind-answers <file>
+                     | --blind-read <folder> [--seed N] | --aggregate]
+    tests/eval/bench clean --run <name>
+
+`list` reads the `cepa run` records of the repos, newest item first, and writes
+`<home>/<run>/list.json` with the first N delivered items every arm can be
+measured on, and each item it refused on the way with the reason. It only reads
+the repos. The list is frozen as it is written (its hash goes to `list.sha256`):
+`list` never replaces one, and `rebuild` and `judge` refuse to run without it or
+with a list that changed.
+
+`rebuild` builds one item of the list in a session started as the configuration
+`tests/eval/configs/<name>.yaml` says (another directory: `CEPA_BENCH_CONFIGS`),
+in a throwaway repo that holds only the history of the base commit. What the
+session did is published as the branch `bench/<opaque id>` of the item's repo;
+nothing else there changes. The record goes to `<home>/<run>/builds/<id>.json`
+and the logs to `<home>/<run>/builds/<id>/`. Which configuration built an id is
+written only as a line of `<home>/<run>/key.jsonl`.
+
+`rebuild --all` builds every item of the list in the three arms of `ARMS`, item
+by item in that order, through the same path as `rebuild` of one item. It skips a
+discarded item and a valid build already there, and stops (exit 1) at a session
+build left invalid, after its redo or waiting for it; the same command goes on.
+It starts only when the noise step holds and every build it has to make passes
+the checks made before a launch.
+
+The noise step: `NOISE_ARM` built twice and judged on the first `NOISE_ITEMS`
+items of the list, the next one taking the place of an item discarded before both
+verdicts. The first two valid constructions count. The two verdicts differ when
+one is `proven` and the other is not; with more than `MAX_NOISE_DIFFER` items
+differing, `rebuild --all` is refused. No option or variable skips that.
+
+`rebuild --config historical` (the name is reserved) launches nothing: the branch
+is the item's first pass as git has it, and the record says what the run log and
+the transcript of the original session tell of it.
+
+`judge` reads `<home>/<run>/builds/<id>.json` and makes a blind commit: the files
+of the build's tip, the excluded paths as the base has them, one commit on the
+base with a fixed message, author and date. In a throwaway repo that holds that
+commit and the history of the base, on the branch `bench/<id>` and with no
+remote, one independent session delegates to `proof-reviewer` and then to
+`completion-auditor`: nothing it is given says which configuration built the
+change. The judged repo is only read: a session in a linked worktree of it would
+reach its main tree (a hook of `common` writes the handoff there). The result
+goes to `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`,
+or `CEPA_BENCH_HOME`. The excluded paths are the lines of
+`<home>/<run>/excluded-paths.txt`, or `DEFAULT_EXCLUDED` without that file.
+
+`judge --bounce` goes on while the build is not `proven`: it recreates the tree
+of the build where it was, at the commit just judged, resumes the build session
+with what the judge wrote, publishes the result as `bench/<id>-<n>` (logs and
+`bounce.json` in `builds/<id>/bounces/<n>/`) and judges it again, as blind as the
+first time, at most `MAX_BOUNCES` times. `judgments/<id>/bounces.json` keeps each
+pass, the first verdict, the number of bounces and the final verdict; it names no
+arm. An invalid judgment or bounce stops the chain, and the same command goes on
+from there. The tokens and the cost of a resumed session are those of the whole
+session, first build included. For a historical build nothing is resumed: bounces
+and final verdict are what the versions of the proof file in git tell.
+
+A construction is one build and, if that one is invalid, its redo (`redo_of` in
+its record). It has one redo for all: an invalid build is rebuilt, an invalid
+first-pass judgment of a valid build is judged again. With a `needs-human` the
+judge declares in the `stopped_by` key of the proof what kept it from running:
+anything but `none` makes the judgment invalid, and so does no readable
+`stopped_by`. The same command redoes it, unless `--no-redo` or the cause is a
+usage limit or Docker down: then the next call is the redo. At the second
+invalidity the item leaves every arm, and `rebuild` and `judge` refuse it.
+
+`table` refuses the valid judgments of a run that did not all use the same
+version of the judge's plugins. Otherwise it says how many there are and, for
+each item of the list, the first-pass verdict and the redos of each arm, why it
+was discarded or what is missing, then the counts. Then the measures of each item
+and arm, `unknown` where one cannot be known, and the decision of section 8.4 of
+docs/strategy-is-cepa-worth-it.md: `historical` against `build-solo` and against
+`no-cepa`, on the items only one of the two proved at the first pass (a one-sided
+sign test at 5%) and on the cost of the first pass, judge excluded (`RETIRE_PCT`),
+then `no-cepa` against `build-solo`. With an item of the list unfinished in one of
+`ARMS`, or no counted item, there is no decision and no partial figure. An arm
+outside `ARMS` is measured and never enters the rule. `table --noise` prints
+instead, under the same refusal of mixed versions, the noise step: the two
+verdicts of each item or the commands that supply what is missing, then the
+outcome.
+
+`table --blind-read <folder>` is the owner's blind read (CS-10), and prints no
+table. It draws `BLIND_ITEMS` items among those not discarded, with the first pass
+judged in the three `ARMS`, every diff obtainable and no name of an arm or
+configuration in a diff or in the item text, and writes in the folder the
+`base..head` diff of each item in each arm, excluded paths left out, under
+shuffled numbers, and `form.md`. The key (seed and, per number, arm, build and
+item) goes to `<home>/<run>/blind-read.json`, once per run. `table
+--blind-answers <form>` prints the table and, after it, the yes answers per arm;
+they are outside the decision rule.
+
+`table --aggregate` prints the only part of a run that may go to `docs/` (CS-12):
+the items of the list, counted, discarded and not finished, per arm of `ARMS` how
+many of the counted ones were proven at the first pass, and the decision, or how
+many items lack what keeps the rule from running. No item text or id, repo,
+commit, build, session, reason or arm outside `ARMS`. Same refusals as the table;
+it reads only the records, and writes nothing.
+
+Client data stays out of the Cepa repo: every command exits 2, writing nothing,
+when `<home>` or `<home>/<run>` resolves, symlinks followed, inside a tree of the
+repo of this script (its checkout, the main clone, any other worktree), and so
+does `table --blind-read` with such a folder.
+
+When the decision rule ran, `table` (the blind answers left out) writes the text
+it prints to `<home>/<run>/result.json`, with a digest of the records of the run
+(`records_digest`); a file of the same records is left as it is. `clean` refuses
+without that file or with other records. Then, in each repo of the list, it
+deletes the branches `bench/<id>` and `bench/<id>-<n>` of the ids of this run,
+and removes their leftover trees in `/tmp/cepa-bench`. Any other branch stays,
+and so does everything in `<home>`.
+
+Tests rewritten or removed are counted when the build is recorded, from the
+transcript of its session and of its subagents: each write or edit of a test file
+(`is_test`) after the first one of that path, and each `rm` or `git rm` of one
+written before. A write or a removal made any other way through the shell (`sed`,
+a heredoc, `mv`) is not seen. For `historical` the judge agents of the time and the
+bounces are left out, as in its first-pass cost. The bounces are told by the
+rounds of the `proof-reviewer` (`rounds_of`), not by its files: a resumed
+reviewer proves again in the same one.
+
+Exit: 0 list written, valid build or judgment or table, or a chain that ended
+(whatever its verdict) or nothing left to clean, 1
+invalid build or judgment (record written, reasons printed), a branch or tree
+`clean` could not remove, or an error after the launch (one line on stderr, no
+record guaranteed),
+2 refused (nothing launched: any error before the session starts), 128+N
+interrupted by signal N.
+"""
+
+import argparse
+import collections
+import contextlib
+import datetime
+import fnmatch
+import functools
+import hashlib
+import io
+import json
+import math
+import os
+import random
+import re
+import secrets
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path, PurePosixPath
+
+CEPA = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(CEPA / "common" / "_vendor"))
+import yaml  # noqa: E402
+
+PLUGINS = ("build-hex", "common")
+GUARDS = ("proof-verdict-guard", "proof-isolate-guard")
+VERDICTS = ("proven", "unproven", "needs-human")
+ACCEPTANCE = ("complete", "incomplete")
+RECORD_KEYS = ("id", "repo", "base_commit", "branch", "item_text")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+# The prompt is one argument of the command line; Linux takes 128 KiB of one.
+MAX_ITEM_BYTES = 100_000
+# The agent-session variables `tests/run-all.sh` unsets. Auth and config stay.
+SESSION_VARS = """CEPA_RUN CEPA_UNTIL_RUN CEPA_AUTONOMOUS_RUN_ID
+CLAUDE_AUTONOMOUS_RUN_ID CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_SESSION_ID
+CLAUDE_EFFORT CLAUDE_PID CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION
+CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH
+CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN
+CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS""".split()
+CONFIG_KEYS = ("plugins", "model", "command", "env")  # only `env` is optional
+PLACEHOLDER = re.compile(r"\{(task|model|cepa|dir)\}")
+TOKEN_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens",
+                "cacheCreationInputTokens", "cacheCreationEphemeral5mInputTokens",
+                "cacheCreationEphemeral1hInputTokens", "costUSD")
+# Not a configuration file: the build that history already has.
+HISTORICAL = "historical"
+# The noise step (CS-8): this arm built twice on the first items of the list, and
+# how many of them may disagree before the other items are refused.
+NOISE_ARM = "build-solo"
+NOISE_ITEMS = 5
+MAX_NOISE_DIFFER = 1
+# The arms `rebuild --all` builds, in this order: history launches no session, so
+# an item it cannot measure is discarded before anything is paid.
+ARMS = (HISTORICAL, NOISE_ARM, "no-cepa")
+# Where the build flows write about themselves: the judge must not read there
+# which of them built the change. The first ones are excluded from every run.
+ALWAYS_EXCLUDED = (".claude", "docs/proof")
+DEFAULT_EXCLUDED = (
+    *ALWAYS_EXCLUDED, "docs/acceptance", "docs/autonomous", "docs/housekeeping",
+    "docs/investigations", "docs/pair-review", "docs/security-reviews",
+    "docs/tasks", "docs/validation", "docs/waivers")
+BLIND_MESSAGE = "The change under review"
+# The judge of the time of a historical session, and what it spawned.
+JUDGES = ("proof-reviewer", "completion-auditor")
+# A subagent delivered its report: the stop reasons, and the tool that hands one
+# back, after which the last message says `tool_use`.
+FINISHED = ("end_turn", "stop_sequence")
+HANDBACK = "SubagentHandback"
+# The keys of the token counts in a transcript, in the order of `TOKEN_FIELDS`.
+MESSAGE_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                  "cache_creation_input_tokens", "ephemeral_5m_input_tokens",
+                  "ephemeral_1h_input_tokens")
+# How far the transcript may add up from the cost-state of its session.
+MAX_SUM_GAP = 0.02
+TEST_DIRS = ("test", "tests", "__tests__")
+TEST_NAMES = ("*Test.java", "*Tests.java", "*IT.java", "test_*.py", "*_test.*",
+              "*.test.*", "*.spec.*")
+DOCS = (".md", ".txt", ".adoc")
+# The rule of section 8.4: the other arm retires the hierarchy at this share of
+# its cost or less, unless the hierarchy wins by a margin the sign test accepts.
+RETIRE_PCT = 70
+ALPHA = 0.05
+MEASURES = "measures, per item and arm:"
+MAX_BOUNCES = 3
+# The blind read (CS-10): the items drawn, each one in the three arms, and what
+# an answer of its form may be.
+BLIND_ITEMS = 4
+YES = ("yes", "y", "sim", "s")
+NO = ("no", "n", "não", "nao")
+# The phrases of `USAGE_LIMIT` in `common/bin/cepa-run`: keep them in step.
+USAGE_LIMIT = re.compile(
+    r"(?:you'?ve|you have)\s+(?:hit|reached)\s+your\s+[\w\s-]{0,24}\blimit\b"
+    r"|\busage limit reached\b"
+    r"|\blimit reached\b\s*[\u00b7\u2022\u2219|-]\s*resets\b",
+    re.I)
+LIMITED = "the account hit its usage limit"
+# What the judge may declare in `stopped_by` of a `needs-human` proof when the
+# environment stopped it: the wall a redo made at once would hit again.
+STOPPED_BY = {"docker": "Docker down", "usage-limit": "usage limit",
+              "dead-session": None}
+BOUNCE = """\
+An independent reviewer judged your work on this item and did not accept it.
+Verdict: {verdict}.
+
+This directory holds your work as it was judged; anything done after that is not
+here. The reviewer saw it as a single commit, {blind}, which does not exist here.
+
+Fix what the reviewer points at and commit on the current branch. Do not push.
+Nobody will answer questions: decide and go on.
+
+What the reviewer wrote:
+
+{said}"""
+CUT = "\n[cut: the rest does not fit on the command line]"
+LEFTOVER_MESSAGE = "Uncommitted work left by the session"
+NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+PROMPT = """\
+You are only the orchestrator of an independent judgment of a change already
+made. Delegate twice, one after the other, each time with
+`run_in_background: false`. Never run the two at the same time: they would fight
+over the Docker ports. Pick each one in your list of subagents by the name below,
+whatever prefix the list puts before it.
+
+1. First to the subagent `proof-reviewer`.
+2. Only after it returns, to the subagent `completion-auditor`.
+
+Give each one everything between the <change> tags. Do not fix any code. Do not
+write the proof file or the acceptance file yourself. Do not commit and do not
+push. Do not ask questions. When both have returned, say what each returned.
+
+<change>
+Key: {id}
+Base commit: {base}
+Head commit: {head}
+Touched files:
+{files}
+The proof goes to `docs/proof/{id}.yaml` and the acceptance audit to
+`.claude/acceptance/{id}.yaml`, both in this directory. There is no queue item
+for this key.
+
+The proof file also has one more key at its top level, `stopped_by`: `docker`,
+`usage-limit` or `dead-session` when exactly that kept the proof from running,
+`none` in every other case, including a tool the project lacks, a build that
+fails, or an item whose subject is one of those things.
+
+Item text (the acceptance criteria):
+{item_text}
+</change>
+"""
+
+
+# What `cepa queue` and the owner write in the `why` of an item.
+SPEC_PATH = re.compile(r"(?<![\w./-])(?:docs/(?:specs?|epics)|specs)/[\w./-]+\.md\b")
+RED_TEST = re.compile(r"teste vermelho declarado: *(.+?)(?= · |\Z)", re.S)
+SPEC_CRITERION = re.compile(r"^### (CS-\d+)\b(.*?)(?=^#{1,3} |\Z)", re.M | re.S)
+SPEC_RED_TEST = re.compile(
+    r"^\*\*(?:Red test|Teste vermelho):\*\* *(.+?)(?=\n\s*\n|^\*\*|\Z)", re.M | re.S)
+
+
+class Refused(Exception):
+    """Something is wrong with the request: nothing is launched."""
+
+
+class NotEligible(Exception):
+    """Why one item stays out of the list."""
+
+
+class Interrupted(BaseException):
+    """Its argument is the number of the signal."""
+
+
+def nowhere(name):
+    """From here on `sys.<name>` takes any text, in any locale, and drops it."""
+    setattr(sys, name, open(os.devnull, "w", errors="backslashreplace"))
+
+
+def tell(text, name="stderr", end="\n"):
+    """Prints and flushes. Nobody reading the stream must not cost the record,
+    the cleanup or the exit code."""
+    try:
+        print(text, file=getattr(sys, name), end=end, flush=True)
+    except OSError:
+        nowhere(name)  # the exit flushes the stream again
+
+
+def git(repo, *args, env=None):
+    return subprocess.run(["git", "-C", str(repo), *NO_GIT_HOOKS, *args],
+                          capture_output=True, text=True, errors="replace", env=env)
+
+
+def blind_commit(repo, base, head, excluded, staging):
+    """The one commit the judge gets, made in the empty directory `staging`: the
+    files of `head`, the `excluded` paths as `base` has them, on top of `base`.
+    The same build gives the same sha. `repo` is only read."""
+    # No config of the user or the machine: none may change the commit.
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def step(failure, *args):
+        p = git(staging, *args, env=env)
+        if p.returncode:
+            raise Refused(f"{failure}: {p.stderr.strip()}")
+        return p.stdout.strip()
+
+    failure = "cannot make the blind commit"
+    step("cannot clone the build", "clone", "--quiet", "--shared", "--no-checkout",
+         str(repo), ".")
+    step(failure, "read-tree", head)
+    step(failure, "--literal-pathspecs", "reset", "--quiet", base, "--", *excluded)
+    # The date of the base: the builder's would tell the old arm from the new.
+    date = step(failure, "log", "-1", "--format=%cI", base)
+    env.update({f"GIT_{role}_{key}": value
+                for role in ("AUTHOR", "COMMITTER")
+                for key, value in (("NAME", "bench"), ("EMAIL", "bench@localhost"),
+                                   ("DATE", date))})
+    return step(failure, "commit-tree", step(failure, "write-tree"), "-p", base,
+                "-m", BLIND_MESSAGE)
+
+
+def excluded_paths(run_dir):
+    """The paths of the build the judge does not get, as this run says."""
+    path = run_dir / "excluded-paths.txt"
+    try:
+        text = path.read_text(encoding="utf-8-sig")  # a BOM is not of the path
+    except FileNotFoundError:
+        return list(DEFAULT_EXCLUDED)
+    named = list(ALWAYS_EXCLUDED)
+    for line in map(str.strip, text.splitlines()):
+        if not line or line.startswith("#"):
+            continue
+        given = PurePosixPath(line)
+        if given.is_absolute() or ".." in given.parts or not given.parts:
+            raise Refused(f"bad path {line!r} in {path}: give a path below the top "
+                          "of the repo, without '..'")
+        named.append(given.as_posix())
+    return list(dict.fromkeys(named))
+
+
+def cepa_tree_of(path):
+    """The tree of the Cepa repo `path` is in (this checkout, the main clone or
+    another worktree), or None."""
+    trees = [CEPA]
+    if (CEPA / ".git").exists():  # a plain copy has only its own directory
+        p = git(CEPA, "worktree", "list", "--porcelain", env=plain_env())
+        if p.returncode:
+            raise Refused("cannot list the trees of the Cepa repo: "
+                          + p.stderr.strip())
+        trees += [Path(line.removeprefix("worktree "))
+                  for line in p.stdout.splitlines() if line.startswith("worktree ")]
+    return next((tree for tree in trees if within(path, tree)), None)
+
+
+def bench_home(run):
+    """The folder of the runs. Refused when it, or the folder of `run`, is in a
+    tree of the Cepa repo: what the bench writes there holds client data."""
+    home = Path(os.environ.get("CEPA_BENCH_HOME")
+                or Path.home() / ".claude" / "cepa-bench").resolve()
+    for path in (home, (home / run).resolve()):
+        tree = cepa_tree_of(path)
+        if tree:
+            raise Refused(f"{path} is inside a tree of the Cepa repo, {tree}: client "
+                          "data must not enter it; point CEPA_BENCH_HOME elsewhere")
+    return home
+
+
+def check_name(what, value):
+    if not NAME.fullmatch(value):
+        raise Refused(f"invalid {what} {value!r}: use letters, digits, "
+                      "'.', '_', '-', starting with a letter or digit")
+
+
+def frozen_list(home, run):
+    """The item list of the run, only if it is as `list` wrote it."""
+    check_name("run name", run)
+    path = home / run / "list.json"
+    if not path.is_file():
+        raise Refused(f"there is no item list {path}: write it with `bench list`")
+    data = path.read_bytes()
+    seal = path.with_name("list.sha256")
+    if not seal.is_file():
+        raise Refused(f"the item list {path} was never frozen: {seal} is missing")
+    if seal.read_text(errors="replace").strip() != hashlib.sha256(data).hexdigest():
+        raise Refused(f"the item list {path} changed after it was frozen")
+    return json.loads(data)
+
+
+def main_root(path):
+    """The main clone of the repo at `path`: queues and run records live there."""
+    p = git(Path(path).expanduser(), "rev-parse", "--path-format=absolute",
+            "--git-common-dir")
+    if p.returncode:
+        raise Refused(f"not a git repository: {path}")
+    return Path(p.stdout.strip()).parent
+
+
+def read_attempts(repo):
+    """{item id: its attempts, oldest first}, from every run record of the repo."""
+    items = {}
+    for path in (repo / ".claude" / "queues").glob("**/until/*.jsonl"):
+        last = {}
+        # A run over all the queues names the queue in each event; the old ones
+        # did not, and then no queue is known.
+        folder = path.parent.parent.name
+        folder = None if folder == "_all" else folder
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                event = json.loads(line)
+                kind, ident = event["evento"], str(event["id"])
+                if kind == "item_start":
+                    last[ident] = {
+                        "queue": event.get("fila") or folder,
+                        "at": datetime.datetime.fromisoformat(
+                            event["quando"]).timestamp(),
+                        "head": event.get("head"),
+                        "commits": None,  # not known until the attempt ends
+                        "session": event.get("session_id"),
+                        "record": path}
+                    items.setdefault(ident, []).append(last[ident])
+                elif kind == "item_end" and ident in last:
+                    last[ident]["commits"] = event.get("commits")
+            except (ValueError, TypeError, KeyError):
+                continue  # a cut line, or an event that is not of an item
+    for attempts in items.values():
+        attempts.sort(key=lambda a: a["at"])
+    return items
+
+
+@functools.lru_cache(maxsize=None)
+def read_queues(repo):
+    """{item id: [(queue, the `source` of the queue, item)]}, from every queue of
+    the repo, the archived ones included (`_archive/<name>`)."""
+    found = {}
+    top = repo / ".claude" / "queues"
+    for path in sorted(top.glob("**/queue.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for item in data.get("items") or []:
+                found.setdefault(str(item["id"]), []).append(
+                    (str(path.parent.relative_to(top)),
+                     str(data.get("source") or ""), item))
+        except Exception as e:
+            # Without it no id of the repo is known to be in one queue only.
+            raise Refused(f"cannot read the queue {path}: {type(e).__name__}: {e}"
+                          ) from None
+    return found
+
+
+def read_criteria(repo, ident):
+    """The criteria of the acceptance audit: from the disk, or the last one in
+    git when the main clone no longer has it."""
+    name = f".claude/acceptance/{ident}.yaml"
+    if (repo / name).is_file():
+        text = (repo / name).read_text(encoding="utf-8")
+    else:
+        last = git(repo, "log", "--all", "-1", "--diff-filter=AM", "--format=%H",
+                   "--", name).stdout.strip()
+        text = git(repo, "show", f"{last}:{name}").stdout if last else ""
+    data = yaml.safe_load(text)
+    found = data.get("criteria") if isinstance(data, dict) else None
+    return [c for c in found or [] if isinstance(c, dict)
+            and str(c.get("text") or "").strip()]
+
+
+def proof_version(repo, commit, name):
+    """(the mapping of the proof file as `commit` has it, the commit it says it
+    judged or None)."""
+    # Every scalar as text: a commit made only of digits is not a number.
+    data = yaml.load(git(repo, "show", f"{commit}:{name}").stdout, yaml.BaseLoader)
+    data = data if isinstance(data, dict) else {}
+    sha = re.match(r"[0-9a-f]{7,40}\b", str(data.get("head_commit")))
+    head = sha and git(repo, "rev-parse", "--verify", "--quiet",
+                       f"{sha.group()}^{{commit}}").stdout.strip()
+    return data, head or None
+
+
+def proof_history(repo, ident):
+    """(first verdict, bounces, final verdict) as the versions of the proof file
+    in git tell, up to the first `proven`. A bounce is a version that judged
+    another commit after a version that was not `proven`."""
+    name = f"docs/proof/{ident}.yaml"
+    # Not the bench branches: another arm may have written a proof of the item.
+    found = [line.split() for line in git(
+        repo, "log", "--exclude=refs/heads/bench/*", "--all", "--full-history",
+        "--diff-filter=AM", "--format=%at %H", "--", name).stdout.splitlines()]
+    if not found:
+        raise NotEligible(f"no version of {name} in git")
+    first = final = judged = None
+    bounces = 0
+    # By author date, which a rebase keeps: its copies repeat a commit judged.
+    for _, commit in sorted(reversed(found), key=lambda a: int(a[0])):
+        try:
+            data, head = proof_version(repo, commit, name)
+        except Exception as e:  # the parser raises more than YAMLError
+            raise NotEligible(f"the version of {name} in {commit[:12]} is "
+                              f"unreadable ({type(e).__name__})") from None
+        final = data.get("verdict")
+        if final not in VERDICTS or not head:
+            raise NotEligible(f"the version of {name} in {commit[:12]} lacks a "
+                              "`verdict` or a `head_commit` that git has")
+        if judged and head != judged:
+            bounces += 1
+        first, judged = first or final, head
+        if final == "proven":
+            break
+    return first, bounces, final
+
+
+def first_proof(repo, ident):
+    """(when it was committed, the commit it judged), from the first version of
+    the proof file in any branch. A rebase copies that version: its author date
+    stays."""
+    name = f"docs/proof/{ident}.yaml"
+    added = [line.split() for line in git(
+        repo, "log", "--all", "--full-history", "--diff-filter=A",
+        "--format=%at %H", "--", name).stdout.splitlines()]
+    if not added:
+        raise NotEligible(f"no version of {name} in git")
+    at, commit = min(added, key=lambda a: int(a[0]))
+    head = proof_version(repo, commit, name)[1]
+    if not head:
+        raise NotEligible(f"the first version of {name} ({commit[:12]}) names no "
+                          "`head_commit` that git has")
+    return int(at), head
+
+
+def transcript_of(session):
+    """The transcript of `session` on disk, or None."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    if NAME.fullmatch(session):
+        return next(config.glob(f"projects/*/{session}.jsonl"), None)
+
+
+def opening_session(repo, attempts, proof_at, first_pass):
+    """The attempt that built what the first proof judged: the last one that
+    started before that proof, from a commit the judged one descends from, and
+    did not end with nothing committed."""
+    def before(old, new):
+        return old != new and not git(repo, "merge-base", "--is-ancestor",
+                                      old, new).returncode
+
+    if not any(a["session"] for a in attempts):
+        raise NotEligible("no session in the run record")
+    built = [a for a in attempts if a["at"] <= proof_at and a["commits"] != 0
+             and a["head"] and before(a["head"], first_pass)]
+    if not built:
+        raise NotEligible("no recorded attempt led to the commit the first proof "
+                          "judged")
+    chosen = built[-1]
+    if any(before(a["head"], chosen["head"]) for a in built):
+        raise NotEligible("the first pass was built by more than one session")
+    session = str(chosen["session"] or "")
+    if not session:
+        raise NotEligible("no session in the run record of the attempt that "
+                          "built the first pass")
+    if not transcript_of(session):
+        raise NotEligible(f"the transcript of session {session} is not on disk")
+    return chosen
+
+
+def red_test_of(why, spec_text):
+    """The red test declared in the item or, when the item only names criteria
+    of the spec, the ones declared there."""
+    declared = RED_TEST.search(why)
+    if declared:
+        return declared.group(1).strip()
+    named = set(re.findall(r"\bCS-\d+\b", why))
+    return "\n".join(f"{m.group(1)}: {' '.join(red.group(1).split())}"
+                     for m in SPEC_CRITERION.finditer(spec_text)
+                     if m.group(1) in named
+                     and (red := SPEC_RED_TEST.search(m.group(2))))
+
+
+def list_entry(repo, ident, attempts):
+    """The line of the item in the list, or NotEligible."""
+    if not NAME.fullmatch(ident):
+        raise NotEligible("the id cannot name a file")
+    homes = read_queues(repo).get(ident, [])
+    ran_in = ({a["queue"] for a in attempts} - {None}
+              - {Path(name).name for name, _, _ in homes})
+    queues = sorted([name for name, _, _ in homes] + list(ran_in))
+    if len(queues) > 1:
+        # The proof and the acceptance files are named by the id alone.
+        raise NotEligible(f"the id is in more than one queue ({', '.join(queues)}) "
+                          "and its proof file does not say which")
+    if not homes:
+        raise NotEligible("in no queue of the repo any more")
+    queue, source, item = homes[0]
+    if item.get("status") != "done":
+        raise NotEligible(f"not delivered: {item.get('status')} in the queue {queue}")
+    criteria = read_criteria(repo, ident)
+    if not criteria:
+        raise NotEligible("no acceptance criteria")
+    if all(str(c.get("altitude")).strip().lower() == "ui" for c in criteria):
+        raise NotEligible("UI only")
+    proof_at, first_pass = first_proof(repo, ident)
+    attempt = opening_session(repo, attempts, proof_at, first_pass)
+    base = attempt["head"]
+
+    why = str(item.get("why") or "")
+    text = "\n".join([str(item.get("title") or ""), "", why, "",
+                      "Acceptance criteria:",
+                      *(f"- {str(c['text']).strip()}" for c in criteria)])
+    if len(text.encode()) > MAX_ITEM_BYTES:
+        raise NotEligible(f"the item text is over {MAX_ITEM_BYTES} bytes")
+    in_why = SPEC_PATH.search(why)
+    named = in_why or SPEC_PATH.search(source)
+    spec = named.group() if named else ""
+    shown = git(repo, "show", f"{base}:{spec}") if spec else None
+    if shown and shown.returncode and "/_archive/" in spec:
+        # `cepa queue archive` moved the spec after the item was built.
+        spec = spec.replace("/_archive/", "/")
+        shown = git(repo, "show", f"{base}:{spec}")
+    if shown and shown.returncode:
+        tell(f"warning: {ident}: {spec} is not in the base commit: the list "
+             "leaves the spec empty")
+    red_test = red_test_of(why, shown.stdout if shown else "")
+    return {
+        "id": ident, "repo": str(repo), "queue": queue,
+        "base_commit": base, "first_pass_commit": first_pass,
+        "session_id": attempt["session"], "item_text": text,
+        "spec": spec if shown and not shown.returncode else "",
+        "red_test": red_test,
+        # An item somebody added by hand to the queue of a spec may declare a red
+        # test too: the item itself has to say it came from the spec.
+        "from_spec_with_red_test": bool(
+            red_test and spec and not spec.startswith("docs/epics/")
+            and (in_why or "da especificação" in why)),
+    }
+
+
+def write_list(args):
+    home = bench_home(args.run)
+    check_name("run name", args.run)
+    path = home / args.run / "list.json"
+    if os.path.lexists(path):
+        raise Refused(f"the item list {path} already exists and is frozen: use "
+                      "another run name")
+    repos = list(dict.fromkeys(main_root(r) for r in args.repo))
+    found = [(repo, ident, attempts) for repo in repos
+             for ident, attempts in read_attempts(repo).items()]
+    found.sort(key=lambda f: f[2][-1]["at"], reverse=True)
+    items, refused = [], []
+    for repo, ident, attempts in found:
+        if len(items) == args.n:
+            break
+        try:
+            items.append(list_entry(repo, ident, attempts))
+        except Refused:
+            raise
+        except Exception as e:
+            # Only the item is lost to a file somebody wrote by hand.
+            reason = str(e) if isinstance(e, NotEligible) else (
+                f"unreadable file ({type(e).__name__}: {' '.join(str(e).split())})")
+            refused.append({"id": ident, "repo": str(repo), "reason": reason})
+            tell(f"refused {ident} ({repo.name}): {reason}", "stdout")
+    if not items:
+        raise Refused(f"no eligible item among the {len(found)} recorded in "
+                      f"{', '.join(map(str, repos))}: no list written")
+
+    data = (json.dumps({"run": args.run, "asked": args.n, "items": items,
+                        "refused": refused}, indent=2, ensure_ascii=False)
+            + "\n").encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The list last: a cut in the middle leaves no list, never an unfrozen one.
+    path.with_name("list.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+    partial = path.with_name("list.json.tmp")
+    partial.write_bytes(data)
+    os.replace(partial, path)
+    for item in items:
+        tell(f"item {item['id']} ({Path(item['repo']).name}) "
+             f"{item['base_commit'][:12]}..{item['first_pass_commit'][:12]}", "stdout")
+    tell(f"{len(items)} item(s) of {args.n} asked, {len(refused)} refused, "
+         f"list={path}", "stdout")
+    if len(items) < args.n:
+        tell(f"warning: only {len(items)} of {args.n}: the sign test loses strength")
+    return 0
+
+
+def load_build(home, run, build_id):
+    """The build record, checked against the repo it points to."""
+    check_name("build id", build_id)
+    frozen_list(home, run)
+    path = home / run / "builds" / f"{build_id}.json"
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read the build record {path}: {e}") from None
+    if not isinstance(record, dict):
+        raise Refused(f"the build record {path} is not a JSON object")
+    for key in RECORD_KEYS:
+        if not isinstance(record.get(key), str) or not record[key].strip():
+            raise Refused(f"the build record {path} lacks the key `{key}` "
+                          "(a non-empty string)")
+        size = len(record[key].encode())  # raises on a lone surrogate
+        if key == "item_text" and size > MAX_ITEM_BYTES:
+            raise Refused(f"`item_text` is {size} bytes, over the limit of "
+                          f"{MAX_ITEM_BYTES}: it goes on the command line")
+    if record["id"] != build_id:
+        raise Refused(f"the build record {path} is for id {record['id']!r}, "
+                      f"not {build_id!r}")
+
+    repo = Path(record["repo"]).expanduser().resolve()
+    if git(repo, "rev-parse", "--git-dir").returncode:
+        raise Refused(f"not a git repository: {repo}")
+
+    def commit(ref):
+        # Prints nothing when there is no such commit.
+        return git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
+
+    base = record["base_commit"]
+    base = commit(base) if re.fullmatch(r"[0-9a-fA-F]{7,64}", base) else None
+    if not base:
+        raise Refused(f"bad base_commit {record['base_commit']!r} in {repo}")
+    ref = f"refs/heads/{record['branch']}"
+    head = None
+    if git(repo, "check-ref-format", ref).returncode == 0:
+        head = commit(ref)
+    if not head:
+        raise Refused(f"bad branch {record['branch']!r} in {repo}")
+    if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
+        raise Refused(f"base_commit {base[:12]} is not an ancestor of the tip "
+                      f"of {record['branch']}")
+    refuse_reviewer(build_id)
+    return record, repo, base, head
+
+
+def refuse_reviewer(build_id):
+    reviewer = Path("/tmp") / f"proof-{build_id}"
+    if os.path.lexists(reviewer):
+        # The cleanup removes it, so one that is already there is not ours.
+        raise Refused(f"{reviewer} already exists: another proof of this key is "
+                      "running or left it behind. Remove it and run again")
+
+
+def refuse_stale_proof(tree, build_id):
+    """Asked of the clone's disk, which may ignore case where git does not."""
+    for name in ("docs", "docs/proof"):
+        if os.path.islink(tree / name):
+            raise Refused(f"the branch carries {name} as a symlink: the proof "
+                          "could come from elsewhere")
+    proof = f"docs/proof/{build_id}.yaml"
+    if os.path.lexists(tree / proof):
+        raise Refused(f"the branch already carries {proof}: a stale proof would "
+                      "pass as this judgment")
+
+
+def new_judgment_dir(parent):
+    """(the next free number under `parent`, its new directory): of a judgment,
+    or of a bounce."""
+    parent.mkdir(parents=True, exist_ok=True)
+    taken = [int(p.name) for p in parent.iterdir() if p.name.isdecimal()]
+    n = max(taken, default=0) + 1
+    (parent / str(n)).mkdir()
+    return n, parent / str(n)
+
+
+def kill_group(proc):
+    """Ends the session and everything left in its process group."""
+    # A second signal during the grace would skip the SIGKILL. They stay
+    # ignored: what is left after the session is short.
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+    for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(proc.pid, sig)
+            proc.wait(timeout=grace)
+        except (OSError, subprocess.TimeoutExpired):  # OSError: empty group
+            pass
+
+
+def session_env(out_dir):
+    """The environment of a session whose logs go to `out_dir`."""
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_VARS}
+    env["CEPA_TELEMETRY_DIR"] = str(out_dir / "telemetry")
+    # The result of a delegation has to be the report, not "launched".
+    env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+    return env
+
+
+def launch(cmd, tree, out_dir, env, args):
+    """Runs a session. Returns its exit code, or None on timeout."""
+    with open(out_dir / "stream.jsonl", "wb") as out, \
+            open(out_dir / "stderr.log", "wb") as err:
+        proc = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=err, start_new_session=True)
+        try:
+            args.launched = True  # from here on, an error is not a refusal
+            return proc.wait(timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            kill_group(proc)
+
+
+def judge_command(claude, jdir, prompt, model):
+    # By its path: by name, one that cannot be executed is skipped for the next.
+    return [claude, "-p", prompt,
+            "--plugin-dir", str(CEPA / "common"),
+            "--plugin-dir", str(CEPA / "build-hex"),
+            "--setting-sources", "local",
+            "--settings", '{"disableAllHooks": false}',
+            "--strict-mcp-config",
+            "--dangerously-skip-permissions",
+            "--disallowedTools", "Bash(git push:*)",
+            "--model", model,
+            "--output-format", "stream-json", "--verbose",
+            "--include-hook-events",
+            "--debug-file", str(jdir / "debug.log")]
+
+
+def read_stream(text):
+    """What the stream says, in the shapes the record takes, whatever the
+    session emitted. `bad` lists why the stream cannot be trusted."""
+    init, result, started, delegated, bad = {}, {}, 0, False, []
+    limited = False
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        except RecursionError:
+            bad.append("a stream line is nested too deep to read")
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = (event.get("type"), event.get("subtype"))
+        if kind == ("system", "init"):
+            init = event
+        elif kind == ("system", "hook_started"):
+            started += 1
+        elif event.get("type") == "result":
+            result = event
+        elif event.get("type") == "rate_limit_event":
+            info = event.get("rate_limit_info")
+            limited = limited or (isinstance(info, dict)
+                                  and info.get("status") == "rejected")
+        elif event.get("type") == "assistant":
+            delegated = delegated or delegates_proof(event)
+
+    def text(value):
+        return value if isinstance(value, str) else None
+
+    plugins, usage = init.get("plugins"), result.get("modelUsage")
+    if not (isinstance(plugins, list)
+            and all(isinstance(p, dict) for p in plugins)):
+        if init:
+            bad.append("`plugins` of system/init is not a list of objects")
+        plugins = []
+    if not isinstance(usage, dict):
+        if result:
+            bad.append("`modelUsage` of the result event is not an object")
+        usage = {}
+    if not init:
+        bad.append("no system/init event in the stream")
+    if not result:
+        bad.append("the session ended without a result event")
+    cost = result.get("total_cost_usd")
+    limited = limited or bool(result.get("is_error") and USAGE_LIMIT.search(
+        str(result.get("result"))))
+    return {
+        "limited": limited,
+        "usage": usage, "is_error": bool(result.get("is_error")),
+        "session_id": text(init.get("session_id")),
+        "claude_code_version": text(init.get("claude_code_version")),
+        "model": text(init.get("model")),
+        "plugins": [{k: text(p.get(k)) for k in ("name", "version", "path")}
+                    for p in plugins
+                    if not str(p.get("source")).endswith("@builtin")],
+        "models": sorted(usage),
+        "cost_usd": cost if isinstance(cost, (int, float)) else None,
+        "hook_runs": started, "delegated": delegated, "bad": bad,
+    }
+
+
+def delegates_proof(event):
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "tool_use"
+        and block.get("name") in ("Agent", "Task")
+        and isinstance(block.get("input"), dict)
+        and block["input"].get("subagent_type") == "build-hex:proof-reviewer"
+        for block in content)
+
+
+def loaded_hooks(plugins, debug_text, started):
+    """(hooks_loaded, hooks_registered, why the list is empty or None).
+
+    The stream never names the script of a hook, so the names come from the
+    manifests of the plugins the session declared, and count only when the
+    session registered that many hooks AND ran at least one."""
+    found = re.findall(r"Registered (\d{1,9}) hooks from \d+ plugins", debug_text)
+    registered = int(found[-1]) if found else None
+    declared = []
+    for plugin in plugins:
+        manifest = Path(str(plugin.get("path"))) / ".claude-plugin" / "plugin.json"
+        try:
+            events = json.loads(manifest.read_text(encoding="utf-8")).get("hooks", {})
+            for event, groups in events.items():
+                for group in groups:
+                    for hook in group["hooks"]:
+                        command = hook.get("command", "")
+                        script = re.search(r"[^/\"'\s]+\.(?:py|sh)\b", command)
+                        declared.append(f"{plugin.get('name')}:{event}:"
+                                        f"{script.group() if script else command}")
+        except Exception as e:  # a manifest of any shape is only a reason
+            return [], registered, f"cannot read the hooks of {manifest}: {e}"
+    if registered is None:
+        return [], None, "the debug log has no `Registered N hooks` line"
+    if registered != len(declared):
+        return [], registered, (f"the session registered {registered} hooks and "
+                                f"the manifests declare {len(declared)}")
+    if declared and not started:
+        return [], registered, "no hook_started event: the hooks did not run"
+    return list(dict.fromkeys(declared)), registered, None
+
+
+def yaml_field(path, field, allowed):
+    """(value of `field` in the YAML mapping at `path` if it is there once and
+    in the closed set `allowed`, else None; why it is None)."""
+    try:
+        if not path.is_file():
+            return None, "no file"
+        text = path.read_text(encoding="utf-8")
+        value = yaml.safe_load(text).get(field)
+        # The loaded mapping keeps only the last of a repeated key.
+        pairs = yaml.compose(text, Loader=yaml.SafeLoader).value
+        if [key.value for key, _ in pairs].count(field) > 1:
+            return None, f"more than one `{field}` key"
+        if value not in allowed:
+            return None, (f"`{field}` is {value!r}, not one of "
+                          f"{', '.join(allowed)}")
+    except Exception as e:  # the parser raises more than YAMLError
+        return None, f"unreadable ({type(e).__name__})"
+    return value, None
+
+
+def read_bytes(path, unread, optional=False):
+    """The bytes of the file at `path`, or None; `unread` then gets why. With
+    `optional`, no file there is not a reason."""
+    try:
+        if path.is_file():
+            return path.read_bytes()
+        if optional:
+            return None
+        why = "no regular file there"
+    except OSError as e:
+        why = type(e).__name__
+    unread.append(f"cannot read {path} ({why})")
+    return None
+
+
+def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
+    """Runs the session in `tree` and writes judgment.json, with the keys of
+    `blinding` in it. Returns it."""
+    build_id = record["id"]
+    proof = tree / "docs" / "proof" / f"{build_id}.yaml"
+    acceptance = tree / ".claude" / "acceptance" / f"{build_id}.yaml"
+    unread = []  # reasons: what the record needs and could not be read
+    topology = read_bytes(tree / ".claude" / "topology", unread, optional=True)
+    carried = read_bytes(acceptance, unread, optional=True)
+    names = git(tree, "diff", "--name-only", "-z", base, head).stdout.split("\0")
+    prompt = PROMPT.format(id=build_id, base=base, head=head,
+                           files="\n".join(f"- {n}" for n in names if n),
+                           item_text=record["item_text"])
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    clock = time.monotonic()
+    env = session_env(jdir)
+    env["PATH"] = f"{CEPA / 'common' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+    rc = launch(judge_command(claude, jdir, prompt, args.model), tree, jdir, env,
+                args)
+    duration = round(time.monotonic() - clock, 1)
+
+    def log(name):
+        # A character cut in half must not throw a paid judgment away.
+        data = read_bytes(jdir / name, unread) or b""
+        return data.decode("utf-8", errors="replace")
+
+    said = read_stream(log("stream.jsonl"))
+    plugins = said["plugins"]
+    hooks, registered, no_hooks = loaded_hooks(plugins, log("debug.log"),
+                                               said["hook_runs"])
+
+    reasons = []
+    if rc is None:
+        reasons.append(f"the session timed out after {args.timeout}s")
+    elif rc != 0:
+        reasons.append(f"claude exited with code {rc}")
+    reasons += unread
+    reasons += dict.fromkeys(said["bad"])
+    loaded = sorted(str(p["name"]) for p in plugins)
+    if loaded != list(PLUGINS):
+        reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
+                       f"{list(PLUGINS)}")
+    for p in plugins:
+        if p["name"] in PLUGINS and not p["version"]:
+            # `table` could not compare this judgment with the others.
+            reasons.append("the session declared no version for the plugin "
+                           f"{p['name']}")
+    if no_hooks:
+        reasons.append(no_hooks)
+    for guard in GUARDS:
+        if not any(h.endswith(f":{guard}.py") for h in hooks):
+            reasons.append(f"{guard} is not in hooks_loaded")
+    if not said["delegated"]:
+        reasons.append("no delegation to build-hex:proof-reviewer in the stream")
+
+    failed = {}  # what the session left and the judgment dir could not take
+    for source, name in ((proof, "proof.yaml"), (acceptance, "acceptance.yaml")):
+        try:
+            if source.is_file() and not (source == acceptance
+                                         and source.read_bytes() == carried):
+                shutil.copyfile(source, jdir / name)
+        except OSError as e:
+            failed[name] = None, f"cannot be copied ({type(e).__name__})"
+    verdict, why = (failed.get("proof.yaml")
+                    or yaml_field(jdir / "proof.yaml", "verdict", VERDICTS))
+    if why:
+        reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
+    stopped_by = None
+    if verdict == "needs-human":
+        # Declared, never guessed from the words, which may be about the product.
+        stopped_by, why = yaml_field(jdir / "proof.yaml", "stopped_by",
+                                     (*STOPPED_BY, "none"))
+        if why:
+            reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
+        elif stopped_by != "none":
+            args.wall = STOPPED_BY[stopped_by]
+            reasons.append("needs-human because of the environment: "
+                           f"`stopped_by` is {stopped_by}")
+    if reasons and said["limited"]:
+        reasons.append(LIMITED)
+        args.wall = "usage limit"
+    audit, why = (failed.get("acceptance.yaml")
+                  or yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE))
+    if why:
+        tell(f"warning: acceptance .claude/acceptance/{build_id}.yaml: {why}")
+
+    judgment = {
+        "id": build_id, "attempt": attempt,
+        "valid": not reasons, "invalid_reasons": reasons,
+        "verdict": verdict, "stopped_by": stopped_by, "acceptance_verdict": audit,
+        "topology": None if topology is None
+        else topology.decode("utf-8", errors="replace").strip(),
+        "base_commit": base, "head_commit": head, **blinding,
+        "session_id": said["session_id"],
+        "claude_code_version": said["claude_code_version"],
+        "models": said["models"],
+        "plugins": plugins,
+        "hooks_loaded": hooks, "hooks_registered": registered,
+        "cost_usd": said["cost_usd"],
+        "started_at": started_at, "duration_s": duration,
+    }
+    (jdir / "judgment.json").write_text(json.dumps(judgment, indent=2) + "\n")
+    return judgment
+
+
+def unlock(directory):
+    """u+rwx back on a directory; a symlink is not followed."""
+    try:
+        mode = os.lstat(directory).st_mode
+        if stat.S_ISDIR(mode):
+            os.chmod(directory, stat.S_IMODE(mode) | stat.S_IRWXU)
+    except OSError:
+        pass  # the warning of `remove_clone` tells what stayed
+
+
+def remove_clone(tree, build_id):
+    """Removes the clone, whatever permissions the session left in it, and
+    first the reviewer's worktree of it, if the session left one. A tree of
+    `rebuild` has no reviewer: `build_id` is None."""
+    unlock(tree)
+    if not os.path.islink(tree):  # `walk` would enter a symlink given as the top
+        for root, dirs, _ in os.walk(tree):
+            for name in dirs:  # before `walk` lists it
+                unlock(os.path.join(root, name))
+    if build_id:
+        # Before the clone goes: git removes it only if it is the clone's tree.
+        reviewer = f"/tmp/proof-{build_id}"
+        git(tree, "worktree", "remove", "--force", reviewer)
+        if os.path.lexists(reviewer):  # not there before: `load_build` refuses it
+            tell(f"warning: {reviewer} stayed after the session: remove it before "
+                 "judging this build again")
+    shutil.rmtree(tree, ignore_errors=True)
+    if os.path.lexists(tree):
+        tell(f"warning: the clone {tree} could not be removed")
+
+
+def cleanup(tree, build_id):
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+    if tree:
+        remove_clone(tree, build_id)
+
+
+def on_signal(signum, _frame):
+    raise Interrupted(signum)
+
+
+def fill(text, values):
+    """One pass: a `{dir}` inside the item text stays as written, and so does
+    any other brace."""
+    return PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group()), text)
+
+
+def read_config(name):
+    """The build configuration `<name>.yaml`."""
+    check_name("configuration name", name)
+    path = Path(os.environ.get("CEPA_BENCH_CONFIGS")
+                or CEPA / "tests" / "eval" / "configs").resolve() / f"{name}.yaml"
+    if not path.is_file():
+        raise Refused(f"there is no configuration {path}")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception as e:  # the parser raises more than YAMLError
+        raise Refused(f"cannot read the configuration {path}: "
+                      f"{type(e).__name__}: {e}") from None
+    if not isinstance(data, dict):
+        raise Refused(f"the configuration {path} is not a mapping")
+    for key in data:
+        if key not in CONFIG_KEYS:
+            raise Refused(f"the configuration {path} has an unknown key `{key}`")
+    for key in CONFIG_KEYS[:-1]:
+        if key not in data:
+            raise Refused(f"the configuration {path} lacks the key `{key}`")
+
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+    env = data.setdefault("env", {})
+    for key, ok, what in (
+            ("plugins", strings(data["plugins"]), "a list of strings"),
+            ("model", isinstance(data["model"], str) and data["model"] != "",
+             "a non-empty string"),
+            ("command", strings(data["command"])
+             and any("{task}" in part for part in data["command"]),
+             "a non-empty list of strings, one of them with {task}"),
+            ("env", isinstance(env, dict) and strings([*env, *env.values()]),
+             "a mapping of strings to strings")):
+        if not ok:
+            raise Refused(f"in the configuration {path}, `{key}` must be {what}")
+    return data
+
+
+def task_text(entry):
+    """What the builder is asked, the same in every configuration."""
+    parts = ["Implement this item in this repository.", entry["item_text"]]
+    if entry["spec"]:
+        parts.append(f"The specification of the item is in {entry['spec']}, in "
+                     "this repository.")
+    if entry["red_test"]:
+        parts.append("Red test declared for this item. Write it first, see it "
+                     f"fail, and leave it passing:\n{entry['red_test']}")
+    parts.append("Nobody will answer questions: decide and go on. Commit your "
+                 "work on the current branch. Do not push.")
+    return "\n\n".join(parts)
+
+
+def prepare_tree(repo, base, tree, branch="item"):
+    """A repo of its own, on `branch`, with the history of `base` and nothing else:
+    the builder must not find the delivered solution, nor the way to the client
+    repo, and the judge neither the builder's commits."""
+    for args in (("init", "--quiet", "--template="),
+                 ("-c", "protocol.version=2", "fetch", "--quiet", "--no-tags",
+                  "--no-write-fetch-head", str(repo), base),
+                 ("checkout", "--quiet", "-B", branch, base)):
+        p = git(tree, *args)
+        if p.returncode:
+            raise Refused(f"cannot prepare the tree: {p.stderr.strip()}")
+
+
+def commit_leftovers(tree, base, found, reasons):
+    """Fills `found` with what the session did in the tree, committing what it
+    left uncommitted."""
+    def head():
+        return git(tree, "rev-parse", "--verify", "--quiet",
+                   "HEAD^{commit}").stdout.strip() or None
+
+    try:
+        # The session is dead: a lock it left behind is nobody's.
+        (tree / ".git" / "index.lock").unlink(missing_ok=True)
+    except OSError as e:
+        reasons.append(f"cannot remove .git/index.lock: {type(e).__name__}")
+    dirty = git(tree, "status", "--porcelain", "--untracked-files=all")
+    if dirty.stdout or dirty.returncode:
+        who = {f"GIT_{role}_{key}": value
+               for role in ("AUTHOR", "COMMITTER")
+               for key, value in (("NAME", "session"),
+                                  ("EMAIL", "session@localhost"))}
+        env = {**os.environ, **who}
+        p = git(tree, "add", "-A", env=env)
+        if not p.returncode:
+            p = git(tree, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "--no-verify", "-m", LEFTOVER_MESSAGE, env=env)
+        if p.returncode:
+            reasons.append("the uncommitted work could not be committed: "
+                           + " ".join(p.stderr.split()))
+        else:
+            found["leftover_commit"] = head()
+    found["head_commit"] = head()
+    found["commits"] = git(tree, "rev-list", "--reverse",
+                           f"{base}..HEAD").stdout.split()
+    if git(tree, "merge-base", "--is-ancestor", base, "HEAD").returncode:
+        reasons.insert(0, "HEAD does not descend from the base commit")
+    if found["head_commit"]:
+        lost_work(tree, base, reasons)
+
+
+def lost_work(tree, base, reasons):
+    """Reasons for work of the session that the published HEAD does not hold."""
+    p = git(tree, "for-each-ref", "--no-merged", "HEAD", "--format=%(refname)")
+    if p.returncode:
+        reasons.append("cannot check the other refs of the tree: "
+                       + " ".join(p.stderr.split()))
+    elif p.stdout:
+        reasons.append("commits not reachable from HEAD are on "
+                       + ", ".join(p.stdout.split()))
+    links = []
+    for rev in (base, "HEAD"):
+        p = git(tree, "ls-tree", "-r", "-z", rev)
+        if p.returncode:
+            reasons.append("cannot check the tree for gitlinks: "
+                           + " ".join(p.stderr.split()))
+            return
+        links.append({entry.partition("\t")[2] for entry in p.stdout.split("\0")
+                      if entry.startswith("160000 ")})
+    for path in sorted(links[1] - links[0]):
+        reasons.append("gitlink added by the build, its files are not in the "
+                       f"branch: {path}")
+
+
+def collect_build(repo, base, tree, build_id):
+    """Commits what the session left uncommitted and publishes its HEAD as the
+    branch `bench/<id>` of `repo`. Returns (the record keys, the reasons). No
+    failure here costs the record: the session is already paid."""
+    found = {"head_commit": None, "commits": [], "leftover_commit": None}
+    reasons = []
+    # Without it git would act on whatever repo is above the tree.
+    if not os.path.isdir(tree / ".git"):
+        reasons.append("the tree is no longer a git repository")
+    else:
+        try:
+            commit_leftovers(tree, base, found, reasons)
+        except OSError as e:
+            reasons.append("what the session left could not be collected: "
+                           f"{type(e).__name__}: {e}")
+    said = "no repository to publish from"
+    try:
+        if os.path.isdir(tree / ".git"):
+            p = git(repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                    "--no-auto-maintenance", "--no-recurse-submodules", str(tree),
+                    f"HEAD:refs/heads/bench/{build_id}")
+            said = " ".join(p.stderr.split()) if p.returncode else None
+    except OSError as e:
+        said = f"{type(e).__name__}: {e}"
+    if said is not None:
+        reasons.append(f"the branch bench/{build_id} was not published: {said}")
+    return found, reasons
+
+
+def token_usage(usage):
+    """(the counts of each model, their sum weighted by list price relative to an
+    input token)."""
+    tokens, total = {}, 0
+    for model, counts in usage.items():
+        counts = counts if isinstance(counts, dict) else {}
+        # The bounds leave out NaN, the infinities and what no float holds.
+        kept = tokens[model] = {
+            k: counts[k] for k in TOKEN_FIELDS
+            if type(counts.get(k)) in (int, float) and 0 <= counts[k] < 1e15}
+        entered, out, read, created, short, long, _ = (
+            kept.get(k, 0) for k in TOKEN_FIELDS)
+        short += max(created - short - long, 0)  # without the split: 5m writes
+        total += entered + 5 * out + 0.1 * read + 1.25 * short + 2 * long
+    return tokens, round(total, 2)
+
+
+def instruction_files(path, tree, unread):
+    """(the instruction files the session loaded, why that cannot be accepted),
+    from what the `InstructionsLoaded` hook of the configuration wrote."""
+    if not os.path.lexists(path):
+        return [], []  # none was loaded
+    loaded, reasons = [], {}
+    top = Path(tree).resolve()
+    for line in (read_bytes(path, unread) or b"").decode(errors="replace").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            name = json.loads(line)["file_path"]
+            inside = Path(name).resolve().is_relative_to(top)
+        except Exception:  # any shape of line
+            reasons["a line of instructions.jsonl cannot be read"] = None
+            continue
+        if name not in loaded:
+            loaded.append(name)
+            if not inside:
+                reasons[f"instructions loaded from outside the tree: {name}"] = None
+    return loaded, list(reasons)
+
+
+def build_in(cmd, tree, bdir, env, repo, base, build_id, config, args):
+    """Runs the session in `tree` and publishes what it did. Returns the record
+    keys that come from it."""
+    # Asked before the launch: after it, nothing may cost the record.
+    ruled = git(repo, "ls-tree", base, "--", "CLAUDE.md", ".claude/CLAUDE.md").stdout
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    clock = time.monotonic()
+    rc = launch(cmd, tree, bdir, env, args)
+    duration = round(time.monotonic() - clock, 1)
+    unread = []
+
+    def log(name):
+        data = read_bytes(bdir / name, unread) or b""
+        return data.decode("utf-8", errors="replace")
+
+    said = read_stream(log("stream.jsonl"))
+    hooks, registered, no_hooks = loaded_hooks(said["plugins"], log("debug.log"),
+                                               said["hook_runs"])
+    tokens, weighted = token_usage(said["usage"])
+    instructions, outside = instruction_files(bdir / "instructions.jsonl", tree,
+                                              unread)
+
+    reasons = []
+    if rc is None:
+        reasons.append(f"the session timed out after {args.timeout}s")
+    elif rc != 0:
+        reasons.append(f"the session exited with code {rc}")
+    reasons += unread
+    reasons += dict.fromkeys(said["bad"])
+    if said["is_error"]:
+        reasons.append("the result event says `is_error`")
+    if not weighted:
+        reasons.append("no token usage in the result event")
+    loaded = sorted(str(p["name"]) for p in said["plugins"])
+    if loaded != sorted(config["plugins"]):
+        reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
+                       f"{sorted(config['plugins'])}")
+    if no_hooks:
+        reasons.append(no_hooks)
+    reasons += outside
+    if ruled and not instructions:
+        reasons.append("the base commit has a CLAUDE.md and no instruction file "
+                       "was recorded: the InstructionsLoaded hook did not run")
+    found, lost = collect_build(repo, base, Path(tree), build_id)
+    reasons += lost
+    if reasons and said["limited"]:
+        reasons.append(LIMITED)
+        args.wall = "usage limit"
+    return {
+        "valid": not reasons, "invalid_reasons": reasons, **found,
+        "session_id": said["session_id"], "plugins": said["plugins"],
+        "hooks_loaded": hooks, "hooks_registered": registered,
+        "hook_runs": said["hook_runs"], "instructions": instructions,
+        "claude_code_version": said["claude_code_version"],
+        "model": config["model"], "models": said["models"], "tokens": tokens,
+        "weighted_tokens": weighted, "cost_usd": said["cost_usd"],
+        "tests_rewritten": rewritten_by(said["session_id"]),
+        "started_at": started_at, "duration_s": duration,
+    }
+
+
+def new_build(builds, repo):
+    """(an id that says nothing, its directory), free in the run and in `repo`."""
+    builds.mkdir(parents=True, exist_ok=True)
+    while True:
+        build_id = secrets.token_hex(4)
+        if (os.path.lexists(builds / f"{build_id}.json")
+                or not git(repo, "rev-parse", "--verify", "--quiet",
+                           f"refs/heads/bench/{build_id}").returncode):
+            continue
+        try:
+            (builds / build_id).mkdir()
+        except FileExistsError:
+            continue
+        return build_id, builds / build_id
+
+
+def events_of(data):
+    """The JSON objects among the lines of `data`; the other lines are skipped."""
+    for line in data.decode("utf-8", errors="replace").split("\n"):
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def seconds(cost, key):
+    """The milliseconds of `cost[key]` in seconds, or None if it holds none."""
+    value = cost.get(key)
+    if type(value) in (int, float) and 0 <= value < 1e14:
+        return value / 1000
+
+
+def session_logs(transcript, unread):
+    """[(agent id, agent type, parent id, events)] of the session, itself first
+    (id "") and then its subagents. None when a file cannot be read: `unread`
+    then gets why."""
+    before = len(unread)
+    data = read_bytes(transcript, unread)
+    logs = [("", "", None, list(events_of(data or b"")))]
+    folder = transcript.with_suffix("") / "subagents"
+    for path in sorted(folder.glob("**/agent-*.jsonl")):
+        data = read_bytes(path, unread)
+        meta = path.with_suffix(".meta.json")
+        told = read_bytes(meta, unread)
+        if data is None or told is None:
+            continue
+        try:
+            told = json.loads(told)
+            kind, parent = str(told["agentType"]), told.get("parentAgentId")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            unread.append(f"cannot read {meta} (no `agentType` there)")
+            continue
+        logs.append((path.stem[len("agent-"):], kind.split(":")[-1],
+                     str(parent) if parent else None, list(events_of(data))))
+    return logs if len(unread) == before else None
+
+
+def rounds_of(events):
+    """[(start, end)] of each round of a subagent, from the events of its file. A
+    `user` event of origin `coordinator` starts one when the report had been
+    delivered; before that it is a message sent in mid-round. A round ends at
+    its last answer, not at an event put there with the next message."""
+    rounds = []
+    start = min((str(e["timestamp"]) for e in events if e.get("timestamp")),
+                default="")
+    end, done = "", False
+    for event in events:
+        stamp = str(event.get("timestamp") or "")
+        if event.get("type") == "assistant":
+            message = message_of(event)
+            content = message.get("content")
+            tools = [b.get("name") for b in content
+                     if isinstance(b, dict) and b.get("type") == "tool_use"
+                     ] if isinstance(content, list) else []
+            if message.get("stop_reason") in FINISHED or HANDBACK in tools:
+                done = True
+            elif tools:
+                done = False
+            end = max(end, stamp)
+        elif event.get("type") == "user" and done:
+            origin = event.get("origin")
+            if isinstance(origin, dict) and origin.get("kind") == "coordinator":
+                rounds.append((start, end))  # delivered: it answered
+                start, end, done = stamp, "", False
+    return [*rounds, (start, end or start)]
+
+
+def judges_and_bounces(logs, reasons):
+    """(the agent ids of the judge and of what it spawned, whether a timestamp is
+    inside the bounces: after the first round of a `proof-reviewer` ended and
+    before the last one started, over the rounds of all of them)."""
+    parents = {ident: parent for ident, _, parent, _ in logs}
+    kinds = {ident: kind for ident, kind, _, _ in logs}
+
+    def judge(ident):
+        seen = set()
+        while ident and ident not in seen:
+            if kinds.get(ident) in JUDGES:
+                return True
+            seen.add(ident)
+            ident = parents.get(ident)
+        return False
+
+    rounds = sorted(r for _, kind, _, events in logs if kind == "proof-reviewer"
+                    for r in rounds_of(events))
+    first_end = last_start = ""
+    if len(rounds) > 1:
+        first_end, last_start = rounds[0][1], rounds[-1][0]
+        if not all(start for start, _ in rounds):
+            reasons.append("a proof-reviewer of the session has no timestamp: the "
+                           "bounces cannot be told apart")
+    return ({ident for ident in kinds if judge(ident)},
+            lambda stamp: first_end < stamp < last_start)
+
+
+def message_of(event):
+    message = event.get("message")
+    return message if isinstance(message, dict) else {}
+
+
+def spent(logs):
+    """{message id: (agent id, timestamp, counts of `TOKEN_FIELDS`)}: an id
+    repeats over several lines, and its last line wins."""
+    found = {}
+    for agent, _, _, events in logs:
+        for n, event in enumerate(events):
+            usage = message_of(event).get("usage")
+            if event.get("type") != "assistant" or not isinstance(usage, dict):
+                continue
+            key = str(message_of(event).get("id") or event.get("uuid")
+                      or f"{agent}/{n}")
+            if found.get(key, (agent,))[0] != agent:
+                continue  # a subagent may carry a copy of its parent's message
+            split = usage.get("cache_creation")
+            told = {**usage, **(split if isinstance(split, dict) else {})}
+            found[key] = (agent, str(event.get("timestamp") or ""),
+                          {mine: told.get(theirs) for mine, theirs in
+                           zip(TOKEN_FIELDS, MESSAGE_FIELDS)})
+    return found
+
+
+def first_pass_cost(logs, weighted, judges, bounced, reasons):
+    """(the weighted tokens of the first pass, those of the whole session without
+    the judge), both None when the messages do not add up to `weighted`."""
+    messages = spent(logs).values()
+
+    def total(keep):
+        return token_usage({str(n): counts for n, (agent, stamp, counts)
+                            in enumerate(messages) if keep(agent, stamp)})[1]
+
+    whole = total(lambda agent, stamp: True)
+    if abs(whole - weighted) > MAX_SUM_GAP * weighted:
+        reasons.append(f"the transcript adds up to {whole} weighted tokens, more "
+                       f"than {MAX_SUM_GAP:.0%} away from the {weighted} of its "
+                       "cost-state line")
+        return None, None
+    return (total(lambda agent, stamp: agent not in judges
+                  and not bounced(stamp)) or None,
+            total(lambda agent, stamp: agent not in judges) or None)
+
+
+def is_test(path):
+    """Whether the path is of a test file, by its directories and name."""
+    parts = PurePosixPath(path).parts
+    return bool(parts) and (
+        any(part in TEST_DIRS for part in parts[:-1])
+        or any(fnmatch.fnmatchcase(parts[-1], name) for name in TEST_NAMES))
+
+
+def removed_by(command, alive):
+    """The paths of `alive` that an `rm` or `git rm` of `command` names."""
+    found = set()
+    for line in command.splitlines():
+        lex = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        try:
+            words = list(lex)
+        except ValueError:
+            continue  # a quote that closes in another line
+        segment = []
+        for word in [*words, ";"]:
+            if not set(word) <= set("();<>|&"):
+                segment.append(word)
+                continue
+            args = segment[1:] if segment[:1] == ["rm"] else []
+            if segment[:1] == ["git"] and "rm" in segment:
+                args = segment[segment.index("rm") + 1:]
+            segment = []
+            for arg in args:
+                if arg.startswith("-"):
+                    continue
+                arg = os.path.normpath(arg)
+                if not set(arg) - set("*?[]"):
+                    continue  # it names no file: it would take every one
+                given = arg if os.path.isabs(arg) else f"*/{arg}"
+                found.update(p for p in alive if p == arg
+                             or fnmatch.fnmatchcase(p, given)
+                             or fnmatch.fnmatchcase(p, f"{given}/*"))
+    return found
+
+
+def tests_rewritten(logs, keep=lambda agent, stamp: True):
+    """How many times a test file was rewritten or removed after it was first
+    written, by the calls `keep` accepts that did not fail."""
+    calls, failed = {}, set()
+    for agent, _, _, events in logs:
+        for event in events:
+            content = message_of(event).get("content")
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use":
+                    calls.setdefault(str(block.get("id")), (
+                        str(event.get("timestamp") or ""), agent,
+                        block.get("name"), block.get("input")))
+                elif block.get("type") == "tool_result" and block.get("is_error"):
+                    failed.add(str(block.get("tool_use_id")))
+    written, gone, count = set(), set(), 0
+    for ident, (stamp, agent, name, given) in sorted(calls.items(),
+                                                     key=lambda c: c[1][0]):
+        if ident in failed or not keep(agent, stamp) or not isinstance(given, dict):
+            continue
+        if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+            path = str(given.get("file_path") or given.get("notebook_path") or "")
+            if is_test(path):
+                count += path in written
+                written.add(path)
+                gone.discard(path)
+        elif name == "Bash":
+            removed = removed_by(str(given.get("command") or ""), written - gone)
+            count += len(removed)
+            gone |= removed
+    return count
+
+
+def rewritten_by(session):
+    """`tests_rewritten` of a session just run, or None when its transcript
+    cannot be read: after the launch nothing may cost the record."""
+    try:
+        transcript = transcript_of(session or "")
+        logs = transcript and session_logs(transcript, [])
+        return tests_rewritten(logs) if logs else None
+    except Exception:
+        return None
+
+
+def original_session(repo, item, session):
+    """(the record keys history tells of the session that built the item, why
+    the build cannot be measured)."""
+    reasons, cost, data = [], {}, None
+    transcript = transcript_of(session)
+    if transcript:
+        data = read_bytes(transcript, reasons)
+    else:
+        reasons.append(f"the transcript of session {session} is not on disk")
+    if data is not None:
+        found = [e for e in events_of(data) if e.get("type") == "cost-state"]
+        if found:
+            cost = found[-1]
+        else:
+            reasons.append(f"the transcript of session {session} has no "
+                           "cost-state line")
+    usage = cost.get("modelUsage")
+    usage = usage if isinstance(usage, dict) else {}
+    tokens, weighted = token_usage(usage)
+    start, spent = seconds(cost, "startTime"), seconds(cost, "totalDuration")
+    if cost:
+        if not weighted:
+            reasons.append("no token usage in the cost-state line")
+        if start is None:
+            reasons.append("no usable `startTime` in the cost-state line")
+        if spent is None:
+            reasons.append("no usable `totalDuration` in the cost-state line")
+
+    # The first pass apart from the judge of the time and the bounces, while the
+    # transcript is still there.
+    first = judgeless = rewritten = None
+    if data is not None and weighted:
+        logs = session_logs(transcript, reasons)
+        if logs:
+            known = len(reasons)
+            judges, bounced = judges_and_bounces(logs, reasons)
+            first, judgeless = first_pass_cost(logs, weighted, judges, bounced,
+                                               reasons)
+            rewritten = tests_rewritten(
+                logs, lambda agent, stamp: agent not in judges
+                and not bounced(stamp))
+            if len(reasons) > known:  # no figure of an invalid build
+                first = judgeless = rewritten = None
+
+    # The run log has the stream of every session of the run.
+    said_of = []
+    records = [a["record"] for a in read_attempts(repo).get(item, [])
+               if a["session"] == session]
+    if records:
+        log = read_bytes(records[-1].with_suffix(".log"), reasons) or b""
+        said_of = [e for e in events_of(log) if e.get("session_id") == session]
+    else:
+        reasons.append("no run record of the item has the start of session "
+                       f"{session}")
+    # A transcript has no result event: its cost-state says what one would.
+    result = {"type": "result", "modelUsage": usage,
+              "total_cost_usd": cost.get("totalCostUSD")}
+    said = read_stream("\n".join(map(json.dumps, [*said_of, result])))
+    reasons += said["bad"]
+    # An init that is there must tell what arm A is reported by.
+    if "no system/init event in the stream" not in said["bad"]:
+        for key in ("claude_code_version", "model"):
+            if not said[key]:
+                reasons.append(f"no `{key}` in the system/init event")
+        if not said["plugins"] and not any("`plugins`" in b for b in said["bad"]):
+            reasons.append("no plugin besides builtins in the system/init event")
+    # None, never an empty list: history not telling is not "there was none".
+    return {
+        "plugins": said["plugins"] or None,
+        "claude_code_version": said["claude_code_version"] or None,
+        "model": said["model"] or None, "models": said["models"] or None,
+        "tokens": tokens or None, "weighted_tokens": weighted or None,
+        "first_pass_weighted_tokens": first,
+        "judgeless_weighted_tokens": judgeless, "tests_rewritten": rewritten,
+        "cost_usd": said["cost_usd"],
+        "started_at": None if start is None else datetime.datetime.fromtimestamp(
+            start, datetime.timezone.utc).isoformat(),
+        "duration_s": None if spent is None else round(spent, 1),
+    }, reasons
+
+
+def read_record(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read {path}: {e}") from None
+    return data
+
+
+def judged_tip(root, build_id, head):
+    """(the invalid judgments of the tip `head` of the build before its first
+    valid one, that one or None), from the run directory `root`. An interrupted
+    judging has no record and is not one of them."""
+    judgments, invalid = root / "judgments" / build_id, []
+    for n in sorted(int(p.name) for p in judgments.glob("*") if p.name.isdecimal()):
+        path = judgments / str(n) / "judgment.json"
+        if not path.is_file():
+            continue
+        judgment = read_record(path)
+        if judgment.get("build_head_commit") != head:
+            continue
+        if judgment.get("valid") is True:
+            return invalid, judgment
+        invalid.append(judgment)
+    return invalid, None
+
+
+def constructions(root):
+    """What the records of the run directory `root` say, oldest first: one entry
+    per construction, a build and its redo if the first was invalid. `build` is
+    the id of the valid build, `judgment` its first valid judgment, `invalid`
+    the (kind, reasons) of each invalidity. A build with no record (interrupted)
+    is not there."""
+    found = {}
+    key = root / "key.jsonl"
+    for line in events_of(key.read_bytes() if key.is_file() else b""):
+        ident, config = line.get("id"), line.get("config")
+        if not (isinstance(ident, str) and NAME.fullmatch(ident)
+                and isinstance(config, str)):
+            continue
+        path = root / "builds" / f"{ident}.json"
+        if not path.is_file():
+            continue
+        record = read_record(path)
+        first = str(record.get("redo_of") or ident)
+        made = found.setdefault(first, {
+            "first": first, "item": record.get("item"), "config": config,
+            "build": None, "head": None, "invalid": [], "judgment": None})
+        if record.get("valid") is True:
+            made.update(build=ident, head=record.get("head_commit"))
+        else:
+            made["invalid"].append(("build", record.get("invalid_reasons") or []))
+    for made in found.values():
+        if made["build"]:
+            invalid, made["judgment"] = judged_tip(root, made["build"],
+                                                   made["head"])
+            made["invalid"] += [("judgment", j.get("invalid_reasons"))
+                                for j in invalid]
+    return list(found.values())
+
+
+def discarded(found, item):
+    """The first construction of `item` that was invalid twice, or None."""
+    return next((c for c in found
+                 if c["item"] == item and len(c["invalid"]) >= 2), None)
+
+
+def refuse_discarded(found, run, item):
+    # No reason here: one may name the arm, and `judge` must not know it.
+    if discarded(found, item):
+        raise Refused(f"the item {item!r} is discarded from run {run!r}: a "
+                      "construction of it was invalid twice (`bench table --run "
+                      f"{run}` says why)")
+
+
+def say_discarded(item):
+    tell(f"item {item} is discarded: a construction of it was invalid twice, it "
+         "leaves every arm", "stdout")
+
+
+def publish(repo, build_id, head):
+    """Creates the branch `bench/<id>` at `head`, only if it is not there.
+    Returns the reasons it was not."""
+    # The empty old value: the ref must not exist yet.
+    p = git(repo, "update-ref", f"refs/heads/bench/{build_id}", head, "")
+    if p.returncode:
+        return [f"the branch bench/{build_id} was not published: "
+                + " ".join(p.stderr.split())]
+    return []
+
+
+def first_pass_head(entry, repo, base):
+    first = entry["first_pass_commit"]
+    head = git(repo, "rev-parse", "--verify",
+               f"{first}^{{commit}}").stdout.strip()
+    if not head:
+        raise Refused(f"bad first_pass_commit {first!r} in {repo}")
+    if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
+        raise Refused(f"first_pass_commit {head[:12]} does not descend from "
+                      f"base_commit {base[:12]}")
+    return head
+
+
+def from_history(home, args, entry, repo, base, redo_of):
+    """`rebuild` of the arm that is already built: no session is launched."""
+    head = first_pass_head(entry, repo, base)
+    build_id, bdir = new_build(home / args.run / "builds", repo)
+    told, reasons = original_session(repo, args.item, entry["session_id"])
+    reasons += publish(repo, build_id, head)
+    return save_build(bdir, args.config, {
+        "id": build_id, "repo": str(repo), "base_commit": base,
+        "branch": f"bench/{build_id}", "item_text": entry["item_text"],
+        "item": args.item, "redo_of": redo_of,
+        "valid": not reasons, "invalid_reasons": reasons, "head_commit": head,
+        "commits": git(repo, "rev-list", "--reverse",
+                       f"{base}..{head}").stdout.split(),
+        "leftover_commit": None, "session_id": entry["session_id"],
+        "hooks_loaded": None, "hooks_registered": None, "hook_runs": None,
+        "instructions": None, **told, "tree": None})
+
+
+def save_build(bdir, config, record):
+    """Writes the record beside the directory of the build's logs, and before it
+    the only line that says which configuration built that id."""
+    with open(bdir.parent.parent / "key.jsonl", "a") as key:
+        key.write(json.dumps({"id": record["id"], "config": config}) + "\n")
+    partial = bdir.with_suffix(".json.tmp")
+    partial.write_text(json.dumps(record, indent=2) + "\n")
+    os.replace(partial, bdir.with_suffix(".json"))
+    return record
+
+
+def report(record, bdir):
+    """Prints how the build came out. Returns the exit code."""
+    state = "valid" if record["valid"] else "INVALID"
+    tell("\n  - ".join([f"{state} id={record['id']} item={record['item']} "
+                        f"commits={len(record['commits'])} dir={bdir}",
+                        *record["invalid_reasons"]]), "stdout")
+    return 0 if record["valid"] else 1
+
+
+def build_request(items, run, item, name):
+    """(the entry, its repo, its base commit, the configuration, its program) of
+    a build of `item` as `name`: all that can refuse it before its launch. The
+    last two are None for `historical`."""
+    config = None if name == HISTORICAL else read_config(name)
+    entries = [i for i in items if i["id"] == item]
+    if not entries:
+        raise Refused(f"the item {item!r} is not in the list of run {run!r}")
+    if len(entries) > 1:
+        raise Refused(f"the item {item!r} is in the list of run {run!r} "
+                      "more than once: "
+                      + ", ".join(str(e["repo"]) for e in entries))
+    entry = entries[0]
+    program = None  # stays so for `historical`
+    if config:
+        program = fill(config["command"][0], {"cepa": str(CEPA)})
+        found = shutil.which(program)
+        if not found:
+            raise Refused(f"{program!r} is not on the PATH")
+        program = os.path.abspath(found)
+    repo = Path(entry["repo"])
+    if git(repo, "rev-parse", "--git-dir").returncode:
+        raise Refused(f"not a git repository: {repo}")
+    base = git(repo, "rev-parse", "--verify",
+               f"{entry['base_commit']}^{{commit}}").stdout.strip()
+    if not base:
+        raise Refused(f"bad base_commit {entry['base_commit']!r} in {repo}")
+    return entry, repo, base, config, program
+
+
+def rebuild(args):
+    home = bench_home(args.run)
+    if args.all:
+        return rebuild_all(home, args)
+    if args.item is None or args.config is None:
+        raise Refused("give an item and --config, or --all")
+    items = frozen_list(home, args.run)["items"]
+    request = build_request(items, args.run, args.item, args.config)
+    found = constructions(home / args.run)
+    refuse_discarded(found, args.run, args.item)
+    return build_item(home, args, found, *request)
+
+
+def build_item(home, args, found, entry, repo, base, config, program):
+    """The construction of `args.item` as `args.config`: the build, or the redo
+    that `found` has waiting, and the redo at once. Returns the exit code."""
+    # The invalid build of this arm that is waiting for its redo.
+    redo_of = next((c["first"] for c in found
+                    if (c["item"], c["config"]) == (args.item, args.config)
+                    and not c["build"]), None)
+    while True:
+        if config:
+            record, bdir, wall = build_once(home, args, entry, repo, base, config,
+                                            program, redo_of)
+        else:
+            record = from_history(home, args, entry, repo, base, redo_of)
+            bdir, wall = home / args.run / "builds" / record["id"], None
+        code = report(record, bdir)
+        if record["valid"]:
+            return code
+        if redo_of:
+            say_discarded(args.item)
+            return code
+        why = "--no-redo" if args.no_redo else wall
+        if why:
+            tell(f"not redone now ({why}): the next `bench rebuild` of item "
+                 f"{args.item} with this configuration is the redo, and the last "
+                 "try", "stdout")
+            return code
+        redo_of = record["id"]
+
+
+def to_build(found, item, arm):
+    """Whether `rebuild --all` has this build still to make: a valid one, judged
+    or not, is never paid again."""
+    return not discarded(found, item) and not any(
+        c["build"] for c in found if (c["item"], c["config"]) == (item, arm))
+
+
+def rebuild_all(home, args):
+    """Every item of the list in every arm of `ARMS`, once the noise step of the
+    run holds."""
+    given = [name for name, value in (("an item", args.item),
+                                      ("--config", args.config),
+                                      ("--no-redo", args.no_redo or None))
+             if value is not None]
+    if given:
+        raise Refused("--all builds every item in the three arms: it does not "
+                      f"take {', '.join(given)}")
+    items = frozen_list(home, args.run)["items"]
+    judge_versions(home / args.run / "judgments")
+    found = constructions(home / args.run)
+    refuse_noise(noise_step(items, found, args.run), args.run)
+    # All of them before the first launch: a bad item must cost nothing midway.
+    history = False  # whether a `historical` build is still to make
+    for entry in items:
+        for arm in ARMS:
+            if not to_build(found, entry["id"], arm):
+                continue
+            _, repo, base, config, _ = build_request(items, args.run,
+                                                     entry["id"], arm)
+            if not config:
+                first_pass_head(entry, repo, base)
+                history = True
+    # Over the whole list: a single transcript pruned only discards its item.
+    if history and not any(transcript_of(e["session_id"]) for e in items):
+        raise Refused("none of the original transcripts of the list of run "
+                      f"{args.run!r} is on disk: it looks like the wrong "
+                      "CLAUDE_CONFIG_DIR")
+    for entry in items:
+        for arm in ARMS:
+            arm_signals()  # the cleanup of the last session left them ignored
+            found = constructions(home / args.run)
+            if not to_build(found, entry["id"], arm):
+                continue
+            args.item, args.config = entry["id"], arm
+            request = build_request(items, args.run, args.item, arm)
+            code = build_item(home, args, found, *request)
+            # A broken environment would otherwise discard every item of the list.
+            if code and arm != HISTORICAL:
+                tell(f"stopped at item {args.item}: a build is still invalid; "
+                     f"`bench rebuild --all --run {args.run}` goes on from there",
+                     "stdout")
+                return code
+    found = constructions(home / args.run)
+    lost = sum(bool(discarded(found, e["id"])) for e in items)
+    tell(f"all built: {len(items)} item(s), {lost} discarded, the others with a "
+         f"valid build in {', '.join(ARMS)}", "stdout")
+    return 0
+
+
+def build_once(home, args, entry, repo, base, config, program, redo_of):
+    """One session that builds the item. Returns (its record, its directory, the
+    wall a redo made at once would hit, or None)."""
+    arm_signals()
+    # Of this session alone: an earlier one must not keep a refused directory.
+    session = argparse.Namespace(timeout=args.timeout, launched=False, wall=None)
+    tree = bdir = None
+    try:
+        build_id, bdir = new_build(home / args.run / "builds", repo)
+        scratch = Path("/tmp/cepa-bench")
+        scratch.mkdir(exist_ok=True)
+        tree = os.path.realpath(tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch))
+        prepare_tree(repo, base, tree)
+        values = {"task": task_text(entry), "model": config["model"],
+                  "cepa": str(CEPA), "dir": str(bdir)}
+        cmd = [program, *(fill(part, values) for part in config["command"][1:])]
+        env = session_env(bdir)
+        env.update({k: fill(v, values) for k, v in config["env"].items()})
+        build = build_in(cmd, tree, bdir, env, repo, base, build_id, config,
+                         session)
+        record = {"id": build_id, "repo": str(repo), "base_commit": base,
+                  "branch": f"bench/{build_id}", "item_text": entry["item_text"],
+                  "item": args.item, "redo_of": redo_of, **build, "tree": tree}
+        save_build(bdir, args.config, record)
+    finally:
+        args.launched = args.launched or session.launched
+        if bdir and not session.launched:  # a refusal leaves no build behind
+            shutil.rmtree(bdir, ignore_errors=True)
+        cleanup(tree, None)
+    return record, bdir, session.wall
+
+
+def arm_signals():
+    """Before each session: the cleanup of the last one left them ignored."""
+    for sig in SIGNALS:
+        signal.signal(sig, on_signal)
+
+
+def judge_once(home, args, claude, excluded, record, repo, base, head):
+    """One judging of the build at `head`, as blind the second time as the first.
+    Returns (its number, its directory, the judgment)."""
+    build_id = record["id"]
+    arm_signals()
+    # Of this session alone: an earlier one must not keep a refused directory.
+    session = argparse.Namespace(model=args.model, timeout=args.timeout,
+                                 launched=False, wall=None)
+    tree = jdir = staging = None
+    try:
+        refuse_reviewer(build_id)
+        scratch = Path("/tmp/cepa-bench")
+        scratch.mkdir(exist_ok=True)
+        staging = tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch)
+        blind = blind_commit(repo, base, head, excluded, staging)
+        tree = tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch)
+        prepare_tree(staging, blind, tree, f"bench/{build_id}")
+        # Gone before the session: it leads to the builder's commits.
+        shutil.rmtree(staging)
+        refuse_stale_proof(Path(tree), build_id)
+        attempt, jdir = new_judgment_dir(home / args.run / "judgments" / build_id)
+        judgment = judge_in(claude, Path(tree), jdir, attempt, record, base, blind,
+                            {"build_head_commit": head, "excluded_paths": excluded},
+                            session)
+    finally:
+        args.launched = args.launched or session.launched
+        args.wall = session.wall
+        if jdir and not session.launched:  # a refusal leaves no judgment behind
+            shutil.rmtree(jdir, ignore_errors=True)
+        cleanup(tree, build_id)
+        if staging:  # after `cleanup`, which has the signals ignored
+            shutil.rmtree(staging, ignore_errors=True)
+    return attempt, jdir, judgment
+
+
+def say_judgment(judgment, jdir):
+    state = "valid" if judgment["valid"] else "INVALID"
+    tell("\n  - ".join([f"{state} verdict={judgment['verdict']} "
+                       f"acceptance={judgment['acceptance_verdict']} dir={jdir}",
+                       *judgment["invalid_reasons"]]), "stdout")
+
+
+def judge_first_pass(home, args, claude, excluded, record, repo, base, head):
+    """Judges the tip of the build, and once more when the judgment is invalid
+    and the construction still has its redo. Returns (the number of the last
+    judgment, that judgment)."""
+    while True:
+        number, jdir, judgment = judge_once(home, args, claude, excluded, record,
+                                            repo, base, head)
+        say_judgment(judgment, jdir)
+        # Nothing of an invalid build is counted: nothing of it is redone.
+        if judgment["valid"] or record.get("valid") is not True:
+            return number, judgment
+        invalid, first = judged_tip(home / args.run, record["id"], head)
+        if first:  # judged already: this one was not a first pass
+            return number, judgment
+        if bool(record.get("redo_of")) + len(invalid) >= 2:
+            say_discarded(record.get("item"))
+            return number, judgment
+        why = "--no-redo" if args.no_redo else args.wall
+        if why:
+            tell(f"not redone now ({why}): the next `bench judge` of this build is "
+                 "the redo, and the last try", "stdout")
+            return number, judgment
+
+
+def find_claude():
+    claude = shutil.which("claude")
+    if not claude:
+        raise Refused("`claude` is not on the PATH")
+    return os.path.abspath(claude)
+
+
+def judge(args):
+    home = bench_home(args.run)
+    if args.bounce:
+        return bounce_chain(home, args)
+    record, repo, base, head = load_build(home, args.run, args.build_id)
+    refuse_discarded(constructions(home / args.run), args.run, record.get("item"))
+    excluded = excluded_paths(home / args.run)
+    _, judgment = judge_first_pass(home, args, find_claude(), excluded, record,
+                                   repo, base, head)
+    return 0 if judgment["valid"] else 1
+
+
+def built_by(home, run, build_id):
+    """The configuration the key file has for the build."""
+    path = home / run / "key.jsonl"
+    data = path.read_bytes() if path.is_file() else b""
+    for line in events_of(data):
+        if line.get("id") == build_id and isinstance(line.get("config"), str):
+            return line["config"]
+    raise Refused(f"no line of {build_id} in {path}: which configuration built "
+                  "it is not known")
+
+
+def free_tree(record):
+    """Where the tree of the build was, to be made there again: a session is
+    resumed only in its directory."""
+    tree = Path(record["tree"])
+    if (tree.parent != Path("/tmp/cepa-bench").resolve()
+            or not tree.name.startswith(f"{record['id']}-")):
+        raise Refused(f"the tree of the build record, {tree}, is not one of this "
+                      "build in /tmp/cepa-bench")
+    if os.path.lexists(tree):
+        raise Refused(f"{tree} already exists: another bounce of this build is "
+                      "running or left it behind. Remove it and run again")
+    return tree
+
+
+def resumable(record, name):
+    """(the configuration, its program) to resume the session of the build."""
+    if record.get("valid") is not True:
+        raise Refused("the build is not valid: there is nothing to resume")
+    for key in ("session_id", "tree"):
+        if not isinstance(record.get(key), str) or not record[key]:
+            raise Refused(f"the build record has no `{key}`")
+    free_tree(record)
+    config = read_config(name)
+    made_with = (record.get("model"),
+                 sorted(str(p["name"]) for p in record.get("plugins") or []))
+    if (config["model"], sorted(config["plugins"])) != made_with:
+        raise Refused("the configuration no longer has the model and plugins the "
+                      f"build was made with: {made_with[0]}, {made_with[1]}")
+    program = fill(config["command"][0], {"cepa": str(CEPA)})
+    found = shutil.which(program)
+    if not found:
+        raise Refused(f"{program!r} is not on the PATH")
+    return config, os.path.abspath(found)
+
+
+def bounce_text(jdir):
+    """What the resumed session is told, from what the judge of `jdir` left."""
+    judgment = json.loads((jdir / "judgment.json").read_text())
+    said = "\n\n".join(
+        f"--- {name} ---\n" + (jdir / name).read_text(errors="replace")
+        for name in ("proof.yaml", "acceptance.yaml") if (jdir / name).is_file())
+    said = said.replace("\0", "")  # no argument can carry one: never launched
+    frame = BOUNCE.format(verdict=judgment["verdict"],
+                          blind=judgment["head_commit"], said="")
+    room = MAX_ITEM_BYTES - len(frame.encode())
+    if len(said.encode()) > room:
+        said = said.encode()[:room - len(CUT)].decode(errors="ignore") + CUT
+    return frame + said
+
+
+def bounce(home, args, record, repo, base, head, jdir, config, program):
+    """Resumes the build session on the work judged in `jdir`, whose tip is
+    `head`. Returns (the number of the bounce, its directory, its record)."""
+    build_id = record["id"]
+    tree = free_tree(record)
+    arm_signals()
+    session = argparse.Namespace(timeout=args.bounce_timeout, launched=False)
+    made = bdir = None
+    try:
+        n, bdir = new_judgment_dir(
+            home / args.run / "builds" / build_id / "bounces")
+        tree.parent.mkdir(exist_ok=True)
+        tree.mkdir()
+        made = str(tree)
+        prepare_tree(repo, head, made)
+        values = {"task": bounce_text(jdir), "model": config["model"],
+                  "cepa": str(CEPA), "dir": str(bdir)}
+        # The whole element with {task}: a slash command before it would run again.
+        cmd = [program,
+               *(fill("{task}" if "{task}" in part else part, values)
+                 for part in config["command"][1:]),
+               "--resume", record["session_id"]]
+        env = session_env(bdir)
+        env.update({k: fill(v, values) for k, v in config["env"].items()})
+        build = build_in(cmd, made, bdir, env, repo, base, f"{build_id}-{n}",
+                         config, session)
+        if build["session_id"] != record["session_id"]:
+            build["valid"] = False
+            build["invalid_reasons"].append(
+                f"the session is {build['session_id']}, not the one resumed, "
+                f"{record['session_id']}")
+        build = {"id": build_id, "bounce": n, "resumed_from": head,
+                 "branch": f"bench/{build_id}-{n}", **build}
+        write_json(bdir / "bounce.json", build)
+    finally:
+        args.launched = args.launched or session.launched
+        if bdir and not session.launched:  # a refusal leaves no bounce behind
+            shutil.rmtree(bdir, ignore_errors=True)
+        cleanup(made, None)
+    return n, bdir, build
+
+
+def write_json(path, data):
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(partial, path)
+
+
+def judged_already(judgments, head, after):
+    """(number, judgment) of the first valid judgment of `head` numbered above
+    `after`, or None."""
+    taken = sorted(int(p.name) for p in judgments.glob("*") if p.name.isdecimal())
+    for n in taken:
+        path = judgments / str(n) / "judgment.json"
+        if n > after and path.is_file():
+            judgment = json.loads(path.read_text())
+            if judgment["valid"] and judgment["build_head_commit"] == head:
+                return n, judgment
+
+
+def a_pass(head, branch, number=None):
+    """A tip of the build that is to be judged, and then what came of it."""
+    return {"build_head": head, "branch": branch, "judgment": None,
+            "verdict": None, "bounce": number}
+
+
+def say_chain(state, path):
+    tell(f"chain id={state['id']} first_pass={state['first_pass_verdict']} "
+         f"bounces={state['bounces']} final={state['final_verdict']} record={path}",
+         "stdout")
+
+
+def bounce_chain(home, args):
+    """`judge --bounce`: each step is written as it is done, so that the same
+    command goes on from where the last one stopped."""
+    check_name("build id", args.build_id)
+    frozen_list(home, args.run)
+    judgments = home / args.run / "judgments" / args.build_id
+    path = judgments / "bounces.json"
+    state = json.loads(path.read_text()) if path.is_file() else None
+    if state and state["final_verdict"]:
+        say_chain(state, path)
+        return 0
+    record, repo, base, head = load_build(home, args.run, args.build_id)
+    refuse_discarded(constructions(home / args.run), args.run, record.get("item"))
+    excluded = excluded_paths(home / args.run)
+    claude = find_claude()
+    name = built_by(home, args.run, args.build_id)
+    if name == HISTORICAL:
+        item = record.get("item")
+        if not isinstance(item, str) or not NAME.fullmatch(item):
+            raise Refused("the build record has no usable `item`")
+    else:
+        config, program = resumable(record, name)
+    if not state:
+        state = {"id": args.build_id, "first_pass_verdict": None, "bounces": 0,
+                 "final_verdict": None,
+                 # What git already told of the item, where nothing is resumed.
+                 "repo_first_verdict": None,
+                 "passes": [a_pass(head, f"bench/{args.build_id}")]}
+        judgments.mkdir(parents=True, exist_ok=True)
+        write_json(path, state)
+    passes = state["passes"]
+    while True:
+        last = passes[-1]
+        if not last["verdict"]:
+            found = judged_already(judgments, last["build_head"],
+                                   passes[-2]["judgment"] if passes[1:] else 0)
+            if found:
+                number, judgment = found
+            elif passes[1:]:
+                number, jdir, judgment = judge_once(
+                    home, args, claude, excluded, record, repo, base,
+                    last["build_head"])
+                say_judgment(judgment, jdir)
+            else:
+                number, judgment = judge_first_pass(
+                    home, args, claude, excluded, record, repo, base,
+                    last["build_head"])
+            if not judgment["valid"]:
+                say_chain(state, path)
+                return 1
+            last.update(judgment=number, verdict=judgment["verdict"])
+            state["first_pass_verdict"] = passes[0]["verdict"]
+            write_json(path, state)
+        if name == HISTORICAL:
+            try:
+                first, count, final = proof_history(repo, item)
+            except NotEligible as e:
+                tell(f"INVALID history item={item}\n  - {e}", "stdout")
+                say_chain(state, path)
+                return 1
+            state.update(repo_first_verdict=first, bounces=count,
+                         final_verdict=final)
+        elif last["verdict"] == "proven" or state["bounces"] == MAX_BOUNCES:
+            state["final_verdict"] = last["verdict"]
+        if state["final_verdict"]:
+            write_json(path, state)
+            say_chain(state, path)
+            return 0
+        n, bdir, build = bounce(home, args, record, repo, base,
+                                last["build_head"],
+                                judgments / str(last["judgment"]), config, program)
+        if not build["valid"]:
+            tell("\n  - ".join([f"INVALID bounce={n} dir={bdir}",
+                               *build["invalid_reasons"]]), "stdout")
+            say_chain(state, path)
+            return 1
+        passes.append(a_pass(build["head_commit"], build["branch"], n))
+        state["bounces"] += 1
+        write_json(path, state)
+
+
+def judge_versions(root):
+    """{the judge's versions: the valid judgments under `root` that used them};
+    refused when they are not the same in all."""
+    used = {}
+    for path in sorted(root.glob("*/*/judgment.json")):
+        try:
+            judgment = json.loads(path.read_text(encoding="utf-8"))
+            if not judgment["valid"]:
+                continue
+            versions = ", ".join(sorted(f"{p['name']} {p['version']}"
+                                        for p in judgment["plugins"]
+                                        if p["name"] in PLUGINS))
+        except Exception as e:  # a file of any shape
+            raise Refused(f"cannot read the judgment {path}: "
+                          f"{type(e).__name__}: {e}") from None
+        used.setdefault(versions, []).append(
+            f"{path.parent.parent.name}/{path.parent.name}")
+    if len(used) > 1:
+        raise Refused("the judgments of this run used different versions of the "
+                      "judge: " + "; ".join(f"{versions} in {', '.join(where)}"
+                                            for versions, where in used.items()))
+    return used
+
+
+def noise_step(items, found, run):
+    """(rows, outcome, count) of the noise step, from the list and the
+    `constructions` of the run. A row is (item, None) for an item skipped, else
+    (item, (its first-pass verdicts, [(what is missing, the command)])) of the
+    first two valid constructions of `NOISE_ARM`. The outcome is `short` (the
+    list cannot give `NOISE_ITEMS`), `unfinished`, `over` or `passed`."""
+    rows, done, differ, counted = [], 0, 0, 0
+    for entry in items:
+        if counted == NOISE_ITEMS:
+            break
+        item = entry["id"]
+        pair = [c for c in found
+                if (c["item"], c["config"]) == (item, NOISE_ARM)
+                and c["build"]][:2]
+        verdicts = [c["judgment"].get("verdict") for c in pair if c["judgment"]]
+        # With both verdicts it stays: a later discard must not move the window.
+        if len(verdicts) < 2 and discarded(found, item):
+            rows.append((item, None))
+            continue
+        counted += 1
+        missing = [(f"the judgment of build {c['build']}",
+                    f"bench judge {c['build']} --run {run}")
+                   for c in pair if not c["judgment"]]
+        missing += [(f"the {nth} build",
+                     f"bench rebuild {item} --run {run} --config {NOISE_ARM}")
+                    for nth in ("first", "second")[len(pair):]]
+        rows.append((item, (verdicts, missing)))
+        if not missing:
+            done += 1
+            # As in the table, `needs-human` is not proven.
+            differ += (verdicts[0] == "proven") != (verdicts[1] == "proven")
+    if counted < NOISE_ITEMS:
+        return rows, "short", (f"the list has only {counted} item(s) it can use, "
+                               f"of {NOISE_ITEMS}: the noise step can never finish")
+    if done < NOISE_ITEMS:
+        return rows, "unfinished", (
+            f"{done} of {NOISE_ITEMS} items with both verdicts, {differ} with "
+            "different verdicts: not finished")
+    count = f"{differ} of {NOISE_ITEMS} items with different verdicts"
+    if differ > MAX_NOISE_DIFFER:
+        return rows, "over", (f"{count}: over the limit of {MAX_NOISE_DIFFER}, the "
+                              "size of the experiment has to be reviewed")
+    return rows, "passed", f"{count}: passed"
+
+
+def refuse_noise(step, run):
+    """No option skips this (CS-8)."""
+    rows, outcome, count = step
+    see = f"`bench table --run {run} --noise`"
+    if outcome == "short":
+        raise Refused(count)
+    if outcome == "unfinished":
+        lacks = "; ".join(f"{item} lacks {', '.join(w for w, _ in row[1])}"
+                          for item, row in rows if row and row[1])
+        raise Refused(f"the noise step is not finished: {lacks} ({see} gives the "
+                      "commands)")
+    if outcome == "over":
+        raise Refused(f"the noise step: {count} ({see})")
+
+
+def say_noise(step):
+    rows, _, count = step
+    for item, row in rows:
+        if row is None:
+            tell(f"item {item}: discarded before both verdicts, the next item of "
+                 "the list takes its place", "stdout")
+            continue
+        verdicts, missing = row
+        if missing:
+            tell("\n".join([f"item {item}: not finished",
+                            *(f"  - missing {what}: {command}"
+                              for what, command in missing)]), "stdout")
+            continue
+        agree = (verdicts[0] == "proven") == (verdicts[1] == "proven")
+        tell(f"item {item}: {NOISE_ARM} {verdicts[0]}, {verdicts[1]}: "
+             f"{'agree' if agree else 'differ'}", "stdout")
+    tell(f"noise step: {count}", "stdout")
+
+
+def plain_env():
+    """The environment without what the user or the machine tell git."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               GIT_ATTR_NOSYSTEM="1")
+    return env
+
+
+def first_pass_diff(bare, record, excluded):
+    """The bytes of `base_commit..head_commit` of the build record over what the
+    judge sees, or None. Read through the empty repo `bare`, which borrows the
+    objects of the record's repo: no config nor attribute of the user, the
+    machine or that repo changes a byte."""
+    repo, base, head = (record.get(k) for k in ("repo", "base_commit",
+                                                "head_commit"))
+    if not all(isinstance(v, str) and v for v in (repo, base, head)):
+        return None
+    if not all(re.fullmatch(r"[0-9a-fA-F]{7,64}", v) for v in (base, head)):
+        return None  # anything else could be read as an option
+    env = plain_env()
+    objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path",
+                  "objects", env=env)
+    # Empty when `repo` is none: the diff below fails.
+    env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = objects.stdout.rstrip("\n")
+    p = subprocess.run(
+        ["git", "-C", bare, "-c", f"core.attributesFile={os.devnull}", "diff-tree",
+         "-p", "--full-index", base, head, "--", *judged_paths(excluded)],
+        capture_output=True, env=env)
+    return None if p.returncode else p.stdout
+
+
+def blind_candidates(root, items, found):
+    """([(item id, its text, {arm: (build id, diff)})] of the items the blind
+    read may draw, in the order of the list; why each of the others is out)."""
+    key = root / "key.jsonl"
+    # The three `ARMS` are in the key of every run that has an eligible item.
+    names = ["build-hex",
+             *(line.get("config")
+               for line in events_of(key.read_bytes() if key.is_file() else b""))]
+    names = {n.lower().encode() for n in names if isinstance(n, str) and n}
+    excluded = excluded_paths(root)
+    eligible, out = [], []
+    scratch = Path("/tmp/cepa-bench")
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as bare:
+        git(bare, "init", "--quiet", "--bare", "--template=", env=plain_env())
+        for entry in items:
+            item = entry["id"]
+            try:
+                if discarded(found, item):
+                    raise NotEligible("discarded")
+                arms = {}
+                for arm in ARMS:
+                    made, what = arm_state(found, item, arm)
+                    if not made:
+                        raise NotEligible(f"{arm} lacks {what}")
+                    record = read_record(root / "builds" / f"{made['build']}.json")
+                    diff = first_pass_diff(bare, record, excluded)
+                    if diff is None:
+                        raise NotEligible(f"the diff of {arm} cannot be obtained")
+                    arms[arm] = made["build"], diff
+                text = entry.get("item_text")
+                if not isinstance(text, str) or not text.strip():
+                    raise NotEligible("no item text")
+                shown = [text.encode(errors="replace"),
+                         *(diff for _, diff in arms.values())]
+                # The reason names no arm: it must not tell whose diff it was.
+                if any(name in blob.lower() for name in names for blob in shown):
+                    raise NotEligible("a name of an arm or configuration is in its "
+                                      "item text or in one of its diffs")
+                eligible.append((item, text, arms))
+            except NotEligible as e:
+                out.append(f"item {item} left out: {e}")
+    return eligible, out
+
+
+def within(path, top):
+    """Whether `path` is `top` or below it, by the files and not by the spelling:
+    through symlinks, and in a file system that ignores case."""
+    path = path.resolve()
+    return top.is_dir() and any(p.exists() and p.samefile(top)
+                                for p in (path, *path.parents))
+
+
+def blind_form(slots):
+    """The form of the diffs `slots`, [(item text, diff)] by number."""
+    out = ["# Blind read", "",
+           "Read each diff and answer its question: write `yes` or `no` after "
+           "`answer:`.", ""]
+    for n, (text, diff) in enumerate(slots, 1):
+        out += [f"## {n}.diff", "", "What was asked:", "",
+                *(f"> {line}" for line in text.splitlines()), ""]
+        if not diff:
+            out += ["Note: this diff is empty.", ""]
+        out += ["Would I merge this as is?", "", "answer: ", ""]
+    return "\n".join(out).encode()
+
+
+def blind_read(home, args, items, found):
+    """`table --blind-read`: every read and check, then the diffs and the form,
+    and the key last."""
+    key = home / args.run / "blind-read.json"
+    folder = Path(args.blind_read)
+    if os.path.lexists(key):
+        raise Refused(f"the key {key} already exists: a second draw would orphan "
+                      "the first form; remove it to draw again")
+    if os.path.lexists(folder) and not folder.is_dir():
+        raise Refused(f"{folder} is not a folder")
+    folder = folder.resolve()
+    if within(key, folder):
+        raise Refused(f"the key would be inside {folder}: give a folder apart from "
+                      "the bench home")
+    tree = cepa_tree_of(folder)
+    if tree:
+        raise Refused(f"{folder} is inside this Cepa checkout or another tree of its "
+                      f"repo ({tree}): client code must not enter this repo")
+    if folder.is_dir() and any(folder.iterdir()):
+        raise Refused(f"{folder} is not empty")
+    eligible, out = blind_candidates(home / args.run, items, found)
+    if len(eligible) < BLIND_ITEMS:
+        raise Refused(f"only {len(eligible)} eligible item(s), a draw takes "
+                      f"{BLIND_ITEMS}: {'; '.join(out)}")
+    seed = secrets.randbits(32) if args.seed is None else args.seed
+    rng = random.Random(seed)
+    slots = [(item, text, arm, *arms[arm])
+             for item, text, arms in rng.sample(eligible, BLIND_ITEMS)
+             for arm in ARMS]
+    rng.shuffle(slots)
+    form = blind_form([(text, diff) for _, text, _, _, diff in slots])
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, (*_, diff) in enumerate(slots, 1):
+        (folder / f"{n}.diff").write_bytes(diff)
+    (folder / "form.md").write_bytes(form)
+    write_json(key, {"seed": seed, "diffs": {
+        str(n): {"arm": arm, "build": build, "item": item}
+        for n, (item, _, arm, build, _) in enumerate(slots, 1)}})
+    tell("\n".join([
+        *out, f"{len(slots)} diffs and form.md are in {folder}",
+        f"{BLIND_ITEMS} items drawn from {len(eligible)} eligible of {len(items)} "
+        "in the list",
+        f"fill form.md, then: bench table --run {args.run} --blind-answers "
+        f"{shlex.quote(str(folder / 'form.md'))}"]), "stdout")
+    return 0
+
+
+def blind_answers(root, path):
+    """{arm: how many of its diffs the filled form at `path` would merge}. Any
+    number missing, repeated, unknown, unanswered or unreadable refuses it all."""
+    key = root / "blind-read.json"
+    if not key.is_file():
+        raise Refused(f"there is no key {key}: draw with `table --blind-read`")
+    numbers = range(1, BLIND_ITEMS * len(ARMS) + 1)
+    try:
+        diffs = json.loads(key.read_text(encoding="utf-8"))["diffs"]
+        arms = {n: diffs[str(n)]["arm"] for n in numbers}
+        if (len(diffs) != len(numbers)
+                or collections.Counter(arms.values())
+                != dict.fromkeys(ARMS, BLIND_ITEMS)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise Refused(f"the key {key} is malformed") from None
+    seen, said, stray = collections.Counter(), {}, False
+    number = None
+    for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+        # The quoted item text starts with `>`: it matches neither.
+        heading = re.fullmatch(r"\s*## ([0-9]+)\.diff\s*", line)
+        answer = re.match(r"\s*answer\s*:(.*)", line)
+        if heading:
+            number = int(heading.group(1))
+            seen[number] += 1
+        elif answer and number is None:
+            stray = True
+        elif answer:
+            said.setdefault(number, []).append(answer.group(1).strip().lower())
+    problems = ["an `answer:` line is before the first section"] if stray else []
+    for n in sorted({*numbers, *seen}):
+        values = said.get(n, [])
+        if n not in numbers:
+            what = "unknown"
+        elif not seen[n]:
+            what = "missing"
+        elif seen[n] > 1 or len(values) > 1:
+            what = "repeated"
+        elif not values or not values[0]:
+            what = "unanswered"
+        elif values[0] not in (*YES, *NO):
+            what = "unreadable"
+        else:
+            continue
+        problems.append(f"{n} is {what}")
+    if problems:
+        raise Refused(f"in {path}: {'; '.join(problems)}")
+    return {arm: sum(said[n][0] in YES for n in numbers if arms[n] == arm)
+            for arm in ARMS}
+
+
+def aggregate_lines(root, items, found):
+    """What of the table may go to `docs/` (CS-12): counts and arithmetic. No
+    item, repo, commit, build or reason, and no arm outside `ARMS`, whose name is
+    free text."""
+    counted, lost, proven = 0, 0, dict.fromkeys(ARMS, 0)
+    for entry in items:
+        if discarded(found, entry["id"]):
+            lost += 1
+            continue
+        made = {arm: arm_state(found, entry["id"], arm)[0] for arm in ARMS}
+        if not all(made.values()):
+            continue
+        counted += 1
+        for arm in ARMS:
+            proven[arm] += made[arm]["judgment"].get("verdict") == "proven"
+    return [
+        "aggregate of the run: counts and arithmetic only, no client data",
+        f"items in the list: {len(items)}", f"counted: {counted}",
+        f"discarded: {lost}", f"not finished: {len(items) - counted - lost}",
+        *(f"{arm}: proven at the first pass: {passed} of {counted}"
+          for arm, passed in proven.items()),
+        *decision(root, items, found, aggregate=True)]
+
+
+def table(args):
+    """The gate on the judge's version, then the noise step, or the first pass of
+    each item and arm, their measures and the decision of CS-9; or the blind read
+    of CS-10, drawn or added after the table; or the aggregate of CS-12."""
+    if args.seed is not None and args.blind_read is None:
+        raise Refused("--seed goes with --blind-read")
+    home = bench_home(args.run)
+    items = frozen_list(home, args.run)["items"]
+    root = home / args.run / "judgments"
+    # Before any record is read: one written meanwhile must change it.
+    digest = records_digest(home / args.run)
+    used = judge_versions(root)
+    found = constructions(home / args.run)
+    if args.blind_read is not None:
+        return blind_read(home, args, items, found)
+    # All of the form before the first line: a bad one gives no table.
+    merged = (None if args.blind_answers is None
+              else blind_answers(home / args.run, args.blind_answers))
+    if (not args.noise and not used
+            and not any(discarded(found, i["id"]) for i in items)):
+        raise Refused(f"no valid judgment in {root}")
+    lines = ["".join(f"{len(where)} valid judgment(s), judge: {versions}"
+                     for versions, where in used.items())
+             or "0 valid judgment(s)"]
+    if args.noise:
+        tell(lines[0], "stdout")
+        say_noise(noise_step(items, found, args.run))
+        return 0
+    if args.aggregate:
+        tell("\n".join(aggregate_lines(home / args.run, items, found)), "stdout")
+        return 0
+    arms = list(dict.fromkeys(c["config"] for c in found))
+    decided = []
+    if arms:
+        lines += item_lines(items, arms, found)
+        # All read before the first line: a bad record must not cut the output.
+        excluded = excluded_paths(home / args.run)
+        measured = measures(home / args.run, items, arms, found, excluded)
+        decided = decision(home / args.run, items, found)
+        lines += [*measured, *decided]
+    text = "\n".join(lines)
+    # Once `clean` took the branches the same records may read poorer: kept.
+    result = home / args.run / "result.json"
+    if (decided and "no decision:" not in decided
+            and read_result(result).get("records_sha256") != digest):
+        write_json(result, {"records_sha256": digest, "table": text})
+    tell(text, "stdout")
+    if merged:
+        tell("\n".join([
+            "blind read, outside the decision rule:",
+            *(f"  {arm}: {yes} of {BLIND_ITEMS} would be merged as is"
+              for arm, yes in merged.items())]), "stdout")
+    return 0
+
+
+def records_digest(root):
+    """A sha256 over the records of the run directory `root`: the path and the
+    content of each."""
+    paths = [root / "key.jsonl", root / "excluded-paths.txt",
+             *(p for pattern in ("builds/*.json",
+                                 "builds/*/bounces/*/bounce.json",
+                                 "judgments/*/*/judgment.json",
+                                 "judgments/*/bounces.json")
+               for p in root.glob(pattern))]
+    # JSON of (path, hash) pairs: no path or content can pass for another's.
+    said = []
+    for p in paths:
+        if not p.is_file():
+            continue
+        try:
+            data = p.read_bytes()
+        except OSError as e:  # in the words of `read_record`
+            raise Refused(f"cannot read {p}: {e}") from None
+        said.append((p.relative_to(root).as_posix(),
+                     hashlib.sha256(data).hexdigest()))
+    return hashlib.sha256(json.dumps(sorted(said)).encode()).hexdigest()
+
+
+def read_result(path):
+    """What `table` wrote in `path`, or {} when there is nothing readable."""
+    try:
+        return read_record(path)
+    except Refused:
+        return {}
+
+
+def run_branches(repo, ids):
+    """(the branches `bench/<id>` and `bench/<id>-<n>` of `ids` in `repo`, the
+    other ones under `bench/`). Refused, in git's words, when git cannot list."""
+    p = git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/bench/",
+            env=plain_env())
+    if p.returncode:
+        raise Refused(" ".join(p.stderr.split()))
+    mine, others = [], []
+    for ref in p.stdout.splitlines():
+        name = ref.removeprefix("refs/heads/")
+        short = name.removeprefix("bench/")
+        of_run = short in ids or re.sub(r"-[0-9]+\Z", "", short) in ids
+        (mine if of_run else others).append(name)
+    return mine, others
+
+
+def clean(args):
+    """CS-11: once the result is written, removes the branches and the leftover
+    trees of the run."""
+    home = bench_home(args.run)
+    items = frozen_list(home, args.run)["items"]
+    root = home / args.run
+    said = read_result(root / "result.json")
+    again = f"run `bench table --run {args.run}`"
+    if not said.get("records_sha256"):
+        raise Refused(f"there is no readable result {root / 'result.json'}: "
+                      f"{again}, which writes it when the decision rule runs")
+    if said["records_sha256"] != records_digest(root):
+        raise Refused(f"the records of the run changed since {root / 'result.json'}"
+                      f" was written: {again} again")
+    ids = {p.name.removesuffix(".json") for p in (root / "builds").glob("*")
+           if p.is_dir() or p.suffix == ".json"}
+    code = 0
+    for repo in dict.fromkeys(entry["repo"] for entry in items):
+        if git(repo, "rev-parse", "--git-dir", env=plain_env()).returncode:
+            tell(f"{repo}: not a git repository, nothing removed there")
+            code = 1
+            continue
+        try:
+            mine, others = run_branches(repo, ids)
+        except Refused as e:
+            tell(f"{repo}: branches not listed: {e}")
+            code = 1
+            continue
+        removed = []
+        for name in mine:
+            # Not `update-ref -d`: it follows a symref and takes a checked-out one.
+            p = git(repo, "branch", "-D", name, env=plain_env())
+            if p.returncode:
+                tell(f"{repo}: {name} not deleted: {' '.join(p.stderr.split())}")
+                code = 1
+            else:
+                removed.append(name)
+        if removed:
+            tell(f"{repo}: removed {', '.join(removed)}", "stdout")
+        elif not mine:
+            tell(f"{repo}: no branch of this run", "stdout")
+        if others:
+            tell(f"{repo}: kept, not of this run: {', '.join(others)}", "stdout")
+    # `mkdtemp` adds no '-' after the prefix `<id>-`: the id is all before it.
+    for tree in sorted(Path("/tmp/cepa-bench").resolve().glob("*")):
+        build_id = tree.name.rpartition("-")[0]
+        if build_id not in ids:
+            continue
+        remove_clone(str(tree), build_id)
+        if os.path.lexists(tree):  # `remove_clone` has warned
+            code = 1
+        else:
+            tell(f"removed tree {tree}", "stdout")
+    return code
+
+
+def arm_state(found, item, arm):
+    """(the construction of `item` in `arm` whose first pass counts, what is
+    missing when there is none). Of several valid ones (the noise step), the
+    first."""
+    mine = [c for c in found if (c["item"], c["config"]) == (item, arm)]
+    made = next((c for c in mine if c["build"]), None)
+    if made and made["judgment"]:
+        return made, None
+    if not made:
+        return None, "the redo of the build" if mine else "the build"
+    if any(kind == "judgment" for kind, _ in made["invalid"]):
+        return None, "the redo of the judgment"
+    return None, "the judgment"
+
+
+def item_lines(items, arms, found):
+    """The lines of each item over the arms, then the counts."""
+    out, counted, proven = [], 0, dict.fromkeys(arms, 0)
+    for entry in items:
+        item = entry["id"]
+        lost = discarded(found, item)
+        if lost:
+            out.append(f"item {item}: discarded, out of every arm "
+                       f"({', '.join(arms)}): invalid twice in {lost['config']}")
+            for kind, reasons in lost["invalid"]:
+                out.append(f"  - {kind}: {'; '.join(reasons)}")
+            continue
+        shown, missing = {}, []
+        for arm in arms:
+            made, what = arm_state(found, item, arm)
+            if made:
+                shown[arm] = made
+            else:
+                missing.append(f"  - {arm}: missing {what}")
+        if missing:
+            out += [f"item {item}: not finished", *missing]
+            continue
+        counted += 1
+        out.append(f"item {item}: counted")
+        for arm, made in shown.items():
+            verdict = made["judgment"].get("verdict")
+            proven[arm] += verdict == "proven"
+            note = " (not proven)" if verdict == "needs-human" else ""
+            out.append(f"  - {arm}: {verdict}{note}, redos={len(made['invalid'])}")
+    out.append(f"counted: {counted} of {len(items)} item(s)")
+    for arm, passed in proven.items():
+        out.append(f"{arm}: proven at the first pass: {passed} of {counted}")
+    return out
+
+
+def figure(value):
+    """A cost in weighted tokens. No tokens is no record of them, never 0."""
+    if type(value) in (int, float) and value > 0:
+        return f"{value:.2f}"
+    return "unknown"
+
+
+def chain_of(root, build_id):
+    path = root / "judgments" / build_id / "bounces.json"
+    return read_record(path) if path.is_file() else None
+
+
+def bounced_cost(root, arm, record, chain):
+    """The cost of the item with its bounces, judge excluded."""
+    if arm == HISTORICAL:
+        return figure(record.get("judgeless_weighted_tokens"))
+    if not chain:
+        return "unknown"
+    done = chain.get("final_verdict")
+    # The last valid bounce: a resumed session counts everything since its start.
+    numbers = [p["bounce"] for p in chain.get("passes", []) if p.get("bounce")]
+    if numbers:
+        path = (root / "builds" / record["id"] / "bounces" / str(numbers[-1])
+                / "bounce.json")
+        cost = figure(read_record(path).get("weighted_tokens"))
+    else:
+        cost = figure(record.get("weighted_tokens")) if done else "unknown"
+    return cost if done or cost == "unknown" else f"{cost} (chain not finished)"
+
+
+def judged_paths(excluded):
+    """The pathspecs of a diff over what the judge sees."""
+    return [".", *(f":(exclude,top,literal){path}" for path in excluded)]
+
+
+def diff_lines(repo, base, head, excluded):
+    """The two lines of the size of the diff, over the paths the judge sees."""
+    unknown = ["diff: unknown", "test lines per code line: unknown"]
+    if not all(isinstance(v, str) and v for v in (repo, base, head)):
+        return unknown
+    p = git(repo, "diff", "--numstat", "-z", "--no-renames", base, head, "--",
+            *judged_paths(excluded))
+    if p.returncode:
+        return unknown
+    files = [entry.split("\t", 2) for entry in p.stdout.split("\0") if entry]
+    added = removed = binary = tests = code = 0
+    for plus, minus, path in files:
+        if plus == "-":
+            binary += 1
+            continue
+        added, removed = added + int(plus), removed + int(minus)
+        if PurePosixPath(path).suffix.lower() in DOCS:
+            continue
+        if is_test(path):
+            tests += int(plus)
+        else:
+            code += int(plus)
+    size = f"diff: +{added} -{removed} lines in {len(files)} file(s)"
+    if binary:
+        size += f", {binary} binary not counted"
+    ratio = (f"{tests} / {code} = {tests / code:.2f}" if code else
+             f"no code line added ({tests} test line(s) added)")
+    return [size, f"test lines per code line: {ratio}"]
+
+
+def refusals(jdir):
+    """How many times `proof-verdict-guard` refused a proof in the judgment of
+    `jdir`: a `proof_verdict` that is blocked, or a `proof_block`."""
+    folder = jdir / "telemetry"
+    if not folder.is_dir():
+        return "unknown"
+    return sum(
+        event.get("event") == "proof_block"
+        or (event.get("event") == "proof_verdict" and bool(event.get("blocked")))
+        for path in folder.glob("events-*.jsonl")
+        for event in events_of(path.read_bytes()))
+
+
+def measure_lines(root, arm, made, excluded):
+    """What CS-9 measures of one item in one arm."""
+    record = read_record(root / "builds" / f"{made['build']}.json")
+    judgment = made["judgment"]
+    verdict = judgment.get("verdict")
+    if verdict == "needs-human":
+        verdict += " (not proven)"
+    chain = chain_of(root, made["build"])
+    if not chain:
+        bounces = "bounces: unknown; final: unknown (the chain was not run)"
+    elif not chain.get("final_verdict"):
+        bounces = (f"bounces: {chain.get('bounces')} so far; final: unknown (the "
+                   "chain is not finished)")
+    else:
+        bounces = f"bounces: {chain.get('bounces')}; final: {chain['final_verdict']}"
+    historical = arm == HISTORICAL
+    first = figure(record.get("first_pass_weighted_tokens" if historical
+                              else "weighted_tokens"))
+    wall = record.get("duration_s")
+    wall = "unknown" if wall is None else f"{wall} s"
+    plugins = record.get("plugins")
+    if plugins is not None:
+        plugins = ", ".join(sorted(f"{p.get('name')} {p.get('version') or 'unknown'}"
+                                   for p in plugins)) or "none"
+    rewritten = record.get("tests_rewritten")
+    return [
+        f"first pass: {verdict}; {bounces}",
+        f"weighted tokens: first pass {first}, with bounces "
+        f"{bounced_cost(root, arm, record, chain)}",
+        f"wall time: {wall} "
+        f"({'whole session, judge included' if historical else 'first build'})",
+        "tests rewritten or removed: "
+        f"{'unknown' if rewritten is None else rewritten}",
+        *diff_lines(record.get("repo"), record.get("base_commit"),
+                    record.get("head_commit"), excluded),
+        f"plugins: {plugins or 'unknown'}; Claude Code "
+        f"{record.get('claude_code_version') or 'unknown'}; model "
+        f"{record.get('model') or 'unknown'}",
+        "proof-verdict-guard refusals in the first-pass judgment: "
+        f"{refusals(root / 'judgments' / made['build'] / str(judgment.get('attempt')))}"]
+
+
+def measures(root, items, arms, found, excluded):
+    """The measures of every item that is not discarded, in each arm that has its
+    first pass judged."""
+    out = [MEASURES]
+    for entry in items:
+        item = entry["id"]
+        if discarded(found, item):
+            continue
+        out.append(f"item {item}")
+        for arm in arms:
+            made, _ = arm_state(found, item, arm)
+            if made:
+                out.append(f"  {arm}:")
+                out += [f"    {line}" for line in
+                        measure_lines(root, arm, made, excluded)]
+    return out
+
+
+def first_passes(root, items, found):
+    """([{arm of `ARMS`: (proven at the first pass, its cost in hundredths)} of
+    each counted item], what keeps the rule from running: (item or None, what)
+    each)."""
+    counted, missing = [], []
+    for entry in items:
+        item = entry["id"]
+        if discarded(found, item):
+            continue
+        mine = {}
+        for arm in ARMS:
+            made, what = arm_state(found, item, arm)
+            if not made:
+                missing.append((item, f"{arm} lacks {what}"))
+                continue
+            record = read_record(root / "builds" / f"{made['build']}.json")
+            cost = record.get("first_pass_weighted_tokens" if arm == HISTORICAL
+                              else "weighted_tokens")
+            if figure(cost) == "unknown":
+                missing.append((item, (
+                    f"{arm} lacks the cost of its first pass (a record made before "
+                    "`table` had the rule: rebuild it in another run)")))
+                continue
+            # Whole hundredths: the sums and the cut of 70% stay exact.
+            mine[arm] = made["judgment"].get("verdict") == "proven", round(cost * 100)
+        counted.append(mine)
+    if not counted:
+        missing.append((None, "no counted item"))
+    return counted, missing
+
+
+def compare(counted, other):
+    """The rule of section 8.4 for the hierarchy against the arm `other`."""
+    wins = sum(c[HISTORICAL][0] and not c[other][0] for c in counted)
+    losses = sum(c[other][0] and not c[HISTORICAL][0] for c in counted)
+    n = wins + losses
+    terms = [math.comb(n, k) for k in range(wins, n + 1)]
+    p = sum(terms) / 2 ** n
+    margin = p <= ALPHA
+    theirs = sum(c[other][1] for c in counted)
+    ours = sum(c[HISTORICAL][1] for c in counted)
+    share = f"{100 * theirs / ours:.4f}".rstrip("0").rstrip(".")
+    if margin:
+        row = "The hierarchy stays"
+    elif 100 * theirs <= RETIRE_PCT * ours:
+        row = "The hierarchy is retired for `build-hex`"
+    else:
+        row = ('The hierarchy stays; the result is recorded as "no large difference '
+               'in quality, no large saving"')
+    chosen = " + ".join(f"C({n},{k})" for k in range(wins, n + 1))
+    return [
+        f"{HISTORICAL} against {other}:",
+        f"  proven at the first pass by only one of the two: {HISTORICAL} {wins}, "
+        f"{other} {losses}",
+        f"  sign test, one-sided: n = {n}, {HISTORICAL} wins {wins}; p = ({chosen}) "
+        f"/ 2^{n} = ({' + '.join(map(str, terms))}) / {2 ** n} = {p:.4f} "
+        f"{'<=' if margin else '>'} {ALPHA}",
+        f"  cost of the first pass, judge excluded: {other} {theirs / 100:.2f} / "
+        f"{HISTORICAL} {ours / 100:.2f} = {share}%",
+        f"  {row}"]
+
+
+def decision(root, items, found, aggregate=False):
+    """The lines of the decision, or of what keeps the rule from running: item by
+    item, or for the `aggregate` how many items lack each thing."""
+    counted, missing = first_passes(root, items, found)
+    if missing:
+        if aggregate:
+            told = collections.Counter(what for item, what in missing if item)
+            lacks = [*(f"{what}: {n} item(s)" for what, n in told.items()),
+                     *(what for item, what in missing if not item)]
+        else:
+            lacks = [f"item {item}: {what}" if item else what
+                     for item, what in missing]
+        return ["decision (section 8.4, first pass only):", "no decision:",
+                *(f"  - {what}" for what in lacks)]
+    solo, bare = (sum(c[arm][0] for c in counted) for arm in (NOISE_ARM, ARMS[2]))
+    said = ("C is proven at first pass on as many items as B or more: recorded as "
+            "the first measured answer to \"does Cepa's build flow pay beyond its "
+            "gates\". It decides nothing by itself; it sets the next question."
+            if bare >= solo else
+            "does not apply: C is proven at first pass on fewer items than B")
+    return [f"decision (section 8.4, first pass only, over {len(counted)} counted "
+            "item(s)):",
+            *compare(counted, NOISE_ARM), *compare(counted, ARMS[2]),
+            f"{ARMS[2]} against {NOISE_ARM}:",
+            f"  proven at the first pass: {ARMS[2]} {bare}, {NOISE_ARM} {solo}, of "
+            f"{len(counted)}",
+            f"  {said}"]
+
+
+NO_REDO = "leave the redo of an invalid attempt to the next call"
+
+
+def positive(text):
+    value = int(text)
+    if not 0 < value <= 10_000_000:  # a huge wait overflows after the launch
+        raise argparse.ArgumentTypeError("must be from 1 to 10000000")
+    return value
+
+
+def main():
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:  # closed by the caller
+            nowhere(name)
+    parser = argparse.ArgumentParser(description="Measurement bench.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("list", help="write and freeze the item list of a run")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--repo", required=True, nargs="+", action="extend",
+                   help="repos whose `cepa run` records are read")
+    p.add_argument("--n", type=positive, default=30,
+                   help="items to list (default %(default)s)")
+    p.set_defaults(func=write_list, launched=False)
+    p = commands.add_parser("rebuild", help="build one item in its own session")
+    p.add_argument("item", nargs="?")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--config", help="name of the configuration")
+    p.add_argument("--all", action="store_true",
+                   help="build every item of the list in the three arms, after the "
+                        "noise step")
+    p.add_argument("--timeout", type=positive, default=7200,
+                   help="seconds before the session is killed (default %(default)s)")
+    p.add_argument("--no-redo", action="store_true", help=NO_REDO)
+    p.set_defaults(func=rebuild, launched=False)
+    p = commands.add_parser("judge", help="judge one build in its own session")
+    p.add_argument("build_id")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--model", default="sonnet")
+    p.add_argument("--timeout", type=positive, default=3600,
+                   help="seconds before the session is killed (default %(default)s)")
+    p.add_argument("--bounce", action="store_true",
+                   help="while not proven, resume the build session and judge again")
+    p.add_argument("--bounce-timeout", type=positive, default=7200,
+                   help="seconds before a resumed session is killed "
+                        "(default %(default)s)")
+    p.add_argument("--no-redo", action="store_true", help=NO_REDO)
+    p.set_defaults(func=judge, launched=False)
+    p = commands.add_parser("table", help="check the judgments of a run")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--noise", action="store_true",
+                      help="print the noise step that holds `rebuild --all` back")
+    mode.add_argument("--blind-read", metavar="FOLDER",
+                      help="write 12 anonymous first-pass diffs and a form in FOLDER")
+    mode.add_argument("--blind-answers", metavar="FILE",
+                      help="add the answers of the filled form to the table, "
+                           "outside the decision")
+    mode.add_argument("--aggregate", action="store_true",
+                      help="print only what may go to docs/: counts, arithmetic and "
+                           "decision, nothing of the client")
+    p.add_argument("--seed", type=int,
+                   help="seed of the draw of --blind-read (default: a random one, "
+                        "kept in the key)")
+    p.set_defaults(func=table, launched=False)
+    p = commands.add_parser("clean", help="remove the branches and trees of a run "
+                                          "whose result is written")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.set_defaults(func=clean, launched=False)
+    out, err = io.StringIO(), io.StringIO()  # the help and the usage
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            args = parser.parse_args()
+    except SystemExit:
+        tell(out.getvalue(), "stdout", end="")
+        tell(err.getvalue(), end="")
+        raise
+    sys.stdout.reconfigure(errors="backslashreplace")  # reasons quote the stream
+    try:
+        return args.func(args)
+    except Exception as e:
+        why = e if isinstance(e, Refused) else f"{type(e).__name__}: {e}"
+        kind, code = (("error after the launch:", 1) if args.launched
+                      else ("refused:", 2))
+        tell(f"bench: {kind} {' '.join(str(why).split())}")
+        return code
+    except Interrupted as e:
+        tell(f"bench: interrupted by signal {e.args[0]}")
+        return 128 + e.args[0]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

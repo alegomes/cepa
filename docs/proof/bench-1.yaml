@@ -1,0 +1,50 @@
+schema_version: 2
+card: bench-1
+verdict: proven
+proof_level: full
+reviewed_at: 2026-12-31T06:59:00-03:00
+base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
+head_commit: 04f56f0bbc3be1bfd169997c59de068592262a97
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (judge subcommand)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs; the double is the fake `claude` at the far boundary
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 0 lines not_mutated (its range is 04f56f0b..04f56f0b, empty for this attempt). Every break of the scope is manual."
+        - "GREEN baseline at HEAD, tests/test_bench_judge.py under cepa-isolate: 3.14.0rc1, 3.9.6 (/usr/bin/python3), 3.14 and 3.15 (/opt/homebrew/bin): rc=0 ok=528 fail=0 on each."
+        - "T4 of the eighth proof (tell's `nowhere(name)` -> strict devnull): now RED on the four Pythons, rc=1 fail=1 `stderr is a pipe nobody reads, an ASCII locale, a warning and a refusal: exit 2`."
+        - "N6 of the eighth proof (nowhere `errors=backslashreplace` -> `encoding=utf-8`): now RED on the four Pythons, rc=1 fail=1 `stderr is closed, an argument that is not UTF-8: exit 2`."
+        - "nowhere() and its call sites, red: body pass fail=19; errors dropped fail=3 (3.15); surrogateescape fail=2; tell's call -> pass fail=14, nowhere(\"stderr\") fail=4, nowhere(\"stdout\") fail=10; main's call -> pass fail=5, strict devnull fail=2."
+        - "Equivalent: errors=ignore in nowhere stays green (rc=0 ok=528); the stream is devnull, so the text is dropped either way."
+        - "T5 (tell's call -> devnull strict in utf-8) stays green, rc=0 ok=528; no observable change. It differs from HEAD only if a SECOND stderr message, after tell already failed on a dead pipe or read-only stderr, carries a lone surrogate. No such path was found: the later messages are warnings with /tmp/proof-<id> or /tmp/cepa-bench/<id>-* paths (id validated), values quoted with !r, git stderr decoded with errors=replace (no surrogates) and str() of exceptions, which quotes file names. Read from the code, not executed."
+        - "Sample of other lines of tests/eval/bench, all red (3.14.0rc1): clone_build without errors=replace fail=1; git() without errors=replace fail=1; no stdout.reconfigure fail=2; reviewer lexists -> exists fail=3; no --strict-mcp-config fail=1; no core.fsmonitor=false fail=1; session stdin not DEVNULL fail=1; record size without encode() fail=31; item limit in characters instead of bytes fail=24; log decode without errors=replace fail=2; stale proof lexists -> exists fail=2."
+        - "Carried from earlier rounds, not rerun: the other red breaks and the green ones with their explanations. `git diff d2ee859c..HEAD -- tests/eval/bench common build-hex` is empty, and the only change under tests/ since ed948fa1 adds two checks in test_dead_streams (none removed or weakened)."
+        - "tests/run-all.sh -> diff is comment lines only (git diff eb423c45..HEAD read in this round). docs/spec/bancada-de-medicao.md -> one bullet of prose; nothing parses it."
+        - ".claude/acceptance/bench-1.yaml, docs/pair-review/bench-1.yaml, docs/proof/bench-1.yaml, docs/proof/bench-1.mutants.yaml -> records of this item; `judge` reads only the records of the judged clone."
+        - "External, real model: tests/test_bench_judge_real_claude.py NOT run here (it spends model); the caller reports it green at d2ee859c (exit 0, 14 ok). Confirmed by git diff that neither it nor the command changed since."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; nowhere (body pass fail=19) and both call sites (pass fail=14, fail=5) turned checks red"
+  l4_adversarial_input:
+    status: clean
+    reason: "Carried from the eighth proof (probes of non-ASCII and non-UTF-8 text on dead and closed streams; no input defect), on a command identical since d2ee859c; the two new checks run two of those inputs on four Pythons."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+incidents:
+  - "bash-path-lock refused one read command using `git -C` with a shell variable; proof-isolate-guard refused one call with a bare `wait`. Both redone in an accepted form (the parallel runs through a script under cepa-isolate)."
+  - "The leftover worktrees /tmp/proof-bench-1-p10-w1..w4 and /tmp/proof-bench-1-w1..w4 were not used and not removed. The four p11 worktrees of this round were removed."
+routing_reason: "Both surviving breaks of the eighth proof now turn their own check red on four Python versions, and the suite is green on the four. No defect found. The breaks that stay green change no observable behaviour. Earlier results are carried on an identical command."

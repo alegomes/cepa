@@ -1,0 +1,46 @@
+schema_version: 2
+card: bench-7
+verdict: proven
+proof_level: full
+reviewed_at: 2027-01-01T00:51:00-03:00
+base_commit: 1d1fb03f
+head_commit: 9f4fd51d8ea660237f88f5725935afec1f112ec3   # last commit with code or tests: 5c2a9c3b
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (rebuild, build_once, judge_first_pass, judge_once, judge_in, read_stream, build_in, read_record, judged_tip, constructions, discarded, refuse_discarded, from_history, bounce_chain, table, say_items, --no-redo, PROMPT stopped_by, USAGE_LIMIT, STOPPED_BY)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos; the builder and the judge session (the far boundary) are fakes
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "Third proof. Checked before carrying anything over: git diff d6fccabe..HEAD -- tests/eval/bench is empty, and git diff d6fccabe..HEAD -- tests/test_bench_validity.py removes no line (cases added only)."
+        - "cepa mutate bench-7 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 225 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records, docs and a spec note that change no behaviour of the command: .claude/acceptance/bench-7.yaml:1-111 docs/pair-review/bench-7.yaml:1-16 docs/pair-review/bench-7.yaml:18-29 docs/pair-review/bench-7.yaml:31-45 docs/pair-review/bench-7.yaml:47-53 docs/pair-review/bench-7.yaml:55-61 docs/proof/bench-7.yaml:1-51 docs/spec/bancada-de-medicao.md:153-157 docs/spec/bancada-de-medicao.md:164"
+        - "GREEN, throwaway worktree at 9f4fd51d: cepa-isolate -- tests/run-all.sh bench -> 7 of 7 files ok (judge_blind, list, historical, rebuild, validity, bounce, judge), 'tudo verde'. The two files that need the real claude are left out by the runner."
+        - "CARRIED from the second proof (d6fccabe), not run again: the breaks it found RED, 137 of 144 in all, minus the ones sampled below. The command is byte for byte the same and no test case was removed."
+        - "The three breaks that had no test, now RED in test_bench_validity: :1965 any(kind == 'judgment' ...) -> made['invalid'] ('redone build, not judged: the judgment is what is missing'); :1953 '; '.join(reasons) -> reasons[0] ('the table shows every reason of each build', 2 failures); :1394 sorted( -> list( ('number order: the table counts the one before the valid'). The last one depends on the listing order of the file system and was run on APFS only."
+        - "Sample re-run, each RED in test_bench_validity: :757 rejected -> allowed (3 failures); :948 stopped_by != none -> False (10); :1399 build_head_commit filter -> False (1); :1444 >= 2 -> >= 3 (19); :1562 --no-redo dropped in rebuild (3); :1596 args.launched assignment -> pass (1); :1665 redo_of no longer counts in the budget (2); :1839 refuse_discarded of judge --bounce removed (4); :1978 '(not proven)' note removed (1)."
+        - "Equivalent, carried -- tests/eval/bench:1660 judgment['valid'] or removed: with a valid judgment on disk judged_tip returns a first valid one and `if first: return` returns the same value."
+        - "Equivalent, carried -- tests/eval/bench:1979 redos=len(invalid) -> int(bool(invalid)): a counted item has at most one invalidity per construction."
+        - "Equivalent, carried -- tests/eval/bench:1529 program = None -> program = '': only `historical` keeps that value, and it never reads it."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (140 of the 144 of the second proof; the other 4 change no behaviour)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "carried from the first proof at 1429df0f, tests/eval/bench unchanged since. Real command, throwaway tree: stopped_by of many shapes (judged twice, invalid, null on record, table rc 0, no traceback); hostile key.jsonl lines skipped; item ids with space, accents, quote, U+2028, '../x', 300 chars accepted; judgment.json truncated or a list refused with rc 2 and the path."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "PROVEN. No defect found. The three breaks without a test of the second proof now turn test_bench_validity red, the sample of caught breaks is still red, the other caught breaks are carried over with the command unchanged, and the four remaining survivors change no behaviour. Not run: full suite (supervisor), any real claude session; whether the real judge writes stopped_by stays unverified."

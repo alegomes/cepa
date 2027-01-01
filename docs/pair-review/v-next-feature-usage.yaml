@@ -1,0 +1,19 @@
+id: v-next-feature-usage
+verdict: OK
+reviewed_commit: 11d25641..bd63bbda
+base_commit: 11d25641
+notes: |
+  Fourth round. Reviewed `git diff fcb6bfee HEAD -- bin tests` on top of the earlier rounds (this file at
+  a33fde98, 13f04d1a and d80e9afe). No note needs a fix.
+
+  `tests/run-all.sh features_usage` in the foreground: 1 file, green. The builder's Breaks (as stated by
+  the orchestrator: 20 new rules broken, all red) were not redone. No real claude was called. The sheets of
+  this worktree pass load_sheets() and pointed() in memory, so the new id and lone-CR refusals block none.
+
+  Lone-CR refusal, check_writable before the first write (existing file, usage/ absent, usage/ being a
+  file), OSError before and during writing, shared id_problems() and the header check in --dry-run: no
+  obvious bug. --dry-run returns before check_writable, as it writes nothing. The diff stays in scope.
+
+  Notes B (carriage return in `note`) and D (--dry-run skipped the header check) of the third round are
+  closed. Note C, carried and not rechecked: bin/features-index.py refuses in this worktree because
+  tests/eval/results/ does not exist here.

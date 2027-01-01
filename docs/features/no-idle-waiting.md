@@ -9,6 +9,10 @@ evidence: None after the fact. The measurement that created it, on 2026-08-26, f
 evidence_source: the opening text of common/hooks/no-busy-wait.py
 use_30d: 270 refusals in eight WeGo repositories. 236 were a loop that sleeps and checks (236 / 270 = 87%), 34 a single long sleep (13%). 230 more in cepa
 use_source: busy_wait_block events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, repositories named wego-* and cepa counted apart
+measure:
+  use: {not_measured: "apart from monitor passes, the hook records only what it refuses"}
+  benefit: {source: telemetry, event: busy_wait_block}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent gets a refusal that names the pattern and says what to do instead. The owner sees nothing
 pieces:
   - common/hooks/no-busy-wait.py

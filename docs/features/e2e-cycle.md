@@ -9,6 +9,10 @@ evidence: None. The spec file exists in 2 of the 13 client backends that use thi
 evidence_source: specs/e2e-assertions.md and .claude/topology in the repositories under ~/coding/wego, counted on 2026-12-30
 use_30d: none of the four commands was typed in a WeGo repository in 30 days (0 prompt events). One commit touched a spec file (wego-assinatura-backend, 2026-12-13)
 use_source: prompt events in ~/.claude/cepa-telemetry (repositories named wego-* only) and git log of specs/e2e-assertions.md in the two repositories that have it
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["build-hex:spec-e2e", "build-hex:document-e2e", "build-hex:resync-e2e", "build-hex:audit-e2e"]}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a section per endpoint in specs/e2e-assertions.md, and a three-column table of differences from the audit command
 pieces:
   - build-hex/commands/spec-e2e.md

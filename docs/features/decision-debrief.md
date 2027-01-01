@@ -9,6 +9,10 @@ evidence: None. 66 dated notes exist across the agents' files, and the newest is
 evidence_source: common/expertise/*.yaml (count of date fields) and git log of that folder (last change 2026-08-24)
 use_30d: 0 typed /common:debrief in WeGo repositories and in cepa, 2026-11-30 to 2026-12-30. Reads of the notes by agents are not recorded
 use_source: prompt events in ~/.claude/cepa-telemetry (no event with cmd common:debrief), repositories named wego-* and cepa
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:debrief"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one question per decision in the session (keep, overrule or refine), and new entries in the agent's notes file
 pieces:
   - common/commands/debrief.md

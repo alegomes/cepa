@@ -249,14 +249,14 @@ The mechanical writer of the single-track queue,
 items and the `why` of each position. `/common:queue` holds the conversation
 and hands the list here; `/common:queue-run` and `cepa-run` execute it;
 `/common:next` and `/common:queue-status` read it. It only knows
-`mode: single-track`; waves belong to `/maestro:program-plan`.
+`mode: single-track`; a waves plan of the removed `maestro` plugin is refused.
 
 | Family | Subcommands |
 |---|---|
 | Sources (read only, return JSON) | `from-spec <spec.md>`, `from-epic <epic.md> --cycle N`, `from-triage <handoff.json\|->` |
 | Counting (read only, needs no queue) | `split --deliveries F\|- [--request TEXT] [--json]`: counts the independent deliveries of a request (connected components of the `needs` graph, so a chain counts as one). From 4 up (the owner's number, 2026-12-21) `propose` is true and `items` is the list in the shape `write --items` accepts; `ask` is `propose` and not an unattended run (`CEPA_RUN` or `CEPA_AUTONOMOUS_RUN_ID` set). Exit `0` for both answers, `2` for invalid input. The three `plan-build-validate` commands call it as step 0 through the `bin/cepa-queue` shim each plugin ships |
 | Writing | `write <name> (--items F \| --from-spec F \| --from-epic F --cycle N \| --from-triage F) [--source ...] [--when YYYY-MM-DD] [--on-missing refuse\|keep\|drop] [--dry-run]`, `add <name> <id> --title ... [--before ID --why ...] [--blocked-by ID,ID]`, `migrate [<name> \| --all] [--dry-run]`, `check-name <name>`, `validate <name \| file> [--repo DIR]`, `resolve-conflict [--repo DIR] [--json]` (in a clone stopped in a `git merge`: joins, validates and stages the conflicted single-track queue files by item id; exit `3` leaves the ones it cannot decide in conflict, naming item and reason; `cepa run land` calls it) |
-| Reading | `batch <name> [--max N]`, `ready`, `status [<name>] [--status S]`, `show <name>`, `epics [--brief]`, `promote <name> [--when ...]`, `order <name> --keys K1,K2` |
+| Reading | `batch <name> [--max N]`, `ready`, `status [<name>] [--status S]`, `show <name>`, `epics [--brief]`, `order <name> --keys K1,K2` |
 | One item's cycle | `start <name> <id> [--commit]`, `proof-level <id> [--queue NAME] [--json] [--write]` (prints `none` or `full` alone on stdout, exit `0`; every `full` answer also prints one `reason:` line on stderr: `no-base-commit`, `another-tree` (also no tree recorded), `unknown-commit: <base>`, `unreadable-diff` (git failed, or a name is not UTF-8), `empty-diff`, `unreadable-status` (`git status` failed), `uncommitted-work`, `may-hold-submodule` (it has one, or it cannot be told), or `not-plain-markdown: <path>` (the first such file of the diff, then ` (and N more)`); with `--json`, one object on stdout and nothing on stderr: `level`, `reason` (as above, or `markdown-only` for `none`) and `files` (every path of the diff as git returns it; `[]` when no diff was read or it is empty); `none` only when the caller is in the tree that holds the item (`claimed_by.cwd`), nothing is uncommitted there (the queue's own files aside), the index holds no submodule (a repo with a submodule always gets `full`) and the diff `base_commit..HEAD` is non-empty and made only of plain markdown: `.md` under the top-level `docs/`, at the repo root, or named `README.md`, and never under `agents/`, `skills/`, `commands/` or `.claude/`, named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `GEMINI.md`, or ending in `-topology.md`; exit `2` for an unknown item or an id in several queues that this tree does not hold; `--write` on `none` writes `docs/proof/<id>.yaml` at the root of the item's tree, replacing what is there, with `verdict: proven`, `proof_level: none`, the full ids of `base_commit` and `head_commit` and `files`, output unchanged, and records a `proof_verdict` telemetry event with `level: none`; on `full` it writes nothing and exits `3`; an id that leaves `docs/proof/` (separator, `..`, symlink) exits `2` and a file that cannot be written exits `4`, both with nothing on stdout), `finish <name> <id> --status done\|blocked\|pending --evidence ... [--human-pending ROUTE --route-kind owner-task\|external-block\|open-question --question ... --if-yes ... --if-no ...] [--question ...] [--asked\|--ready\|--blocker\|--if-yes\|--if-no TEXT] [--wait-for ID[,ID]] [--commit]` (`--wait-for` is the agent's door for a dependency on other items of the queue: the item ends `pending` with the IDs in `blocked_by`, no owner question, and runs by itself after they close `done`; when a waited item sits later in the queue, `batch` defers the waiter (`waits-for-later`) and goes on; refused with `done`, `--question` or `--human-pending`, for an unknown, own, `done` or `dropped` ID, or when it closes a cycle), `reword-route <name> <id> --route-kind K --question Q --if-yes Y --if-no N [--replace]` (fills what an old open route lacks, or with `--replace` overwrites a question the owner marked unclear with `?`; never touches `human_pending`, `status` or `evidence`), `answer <name> <id> --answer ... [--keep \| --drop \| --wait-for ID \| --wait-for-title TITLE] [--force] [--author ...] [--no-commit]` (every recorded answer also appends `{date, question, answer, if_yes, if_no, outcome, kept}` to the item's `owner_answers`, oldest first, so the question survives; `show` prints them; the `Resposta do dono em ...` prefix of `evidence` stays), `annotate <name> <id> --note TEXT [--author WHO]` (appends a dated note to a `done` or `dropped` item whose evidence went stale; never touches `evidence`, `status` or `head_commit`, and `show` prints the notes before the evidence) |
 | Against the Jira board | `reconcile <name> --board FILE [--apply]`, `landed --board FILE [--into REF]`, `divergence <name> [--board FILE] [--backlog FILE]` |
 
@@ -463,25 +463,21 @@ Exit `0` ok, `2` the ledger does not exist.
 
 ## Frozen
 
-Frozen commands still work, but nobody starts new work on them. The Maestro
-(`/maestro:program-plan`, `/maestro:run`, `/maestro:resume`) has been frozen
-since 2026-10-08: its session fork and merge train will be absorbed by the
-`cepa run` conductor ([maestro.md](maestro.md)). `cepa dor` and `cepa hotspots`
-only serve its parallel-waves plans. `cepa help` lists the two last, under a
-`frozen:` line, and the slash commands are in the Frozen section of
-[commands.md](commands.md).
+Frozen commands still work, but nobody starts new work on them. `cepa dor` and
+`cepa hotspots` only serve the parallel-waves plans of the `maestro` plugin,
+removed on 2026-12-30. The git tag `before-maestro-removal` holds the whole
+plugin; `git show before-maestro-removal:docs/maestro.md` prints its guide.
+`cepa help` lists the two last, under a `frozen:` line.
 
 | You want to... | Command |
 |---|---|
-| Plan, run or resume a parallel-waves program | `/maestro:program-plan`, `/maestro:run`, `/maestro:resume` |
-| Gate a parallel-waves plan before forking | `cepa dor <plan.yaml>` |
+| Check a parallel-waves plan | `cepa dor <plan.yaml>` |
 | Find a repo's registry files before planning waves | `cepa hotspots <repo>` |
 
 ### `cepa-dor`
 
 Definition of Ready for the slices of a parallel-waves `plan.yaml`: `READY`
-or `NOT-READY` per slice, with the gaps named. Read-only; the intake gate that
-`/maestro:program-plan` iterates with you.
+or `NOT-READY` per slice, with the gaps named. Read-only.
 
 ```
 cepa-dor <plan.yaml> [--wave N] [--fork-point REF] [--repo DIR] [--json]
@@ -496,7 +492,6 @@ executable `acceptance_cmd` in a `.claude/no-build` repo); an observable
 Given/When/Then or a declared `acceptance_form: substrate`; no open
 strategic decision; minimum context; green baseline at the fork point. Exit
 `0` all READY, `1` READY with warnings, `2` some NOT-READY or invalid plan.
-See [maestro.md](maestro.md).
 
 ### `cepa-hotspots`
 

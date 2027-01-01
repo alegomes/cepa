@@ -9,6 +9,10 @@ evidence: None yet, and the first numbers do not show a gain. Three runs in the 
 evidence_source: proof_mutation events in ~/.claude/cepa-telemetry (repository cepa) and docs/spec/mechanical-mutation-before-the-agent.md
 use_30d: 8 calls in three WeGo repositories, all on 2026-12-30, all with zero breaks made, because the client code is Java and the Java half is not built. 3 calls in cepa
 use_source: proof_mutation events in ~/.claude/cepa-telemetry, fields total, killed, survived, not_mutated, seconds
+measure:
+  use: {source: telemetry, event: proof_mutation}
+  benefit: {source: telemetry, event: proof_mutation, where: {survived: {min: 1}}, note: "calls that left at least one surviving break"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the list of killed and surviving breaks printed by cepa mutate, and docs/proof/<item>.mutants.yaml
 pieces:
   - common/bin/cepa-mutate

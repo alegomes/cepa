@@ -9,6 +9,10 @@ evidence: 3,123 shell commands refused in 30 days in the WeGo repositories. 506 
 evidence_source: bash_pathlock_deny events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, repositories named wego-* only
 use_30d: the same 3,123 refusals, in six WeGo repositories. Refusals of the file-editing tools are not recorded
 use_source: bash_pathlock_deny events in ~/.claude/cepa-telemetry
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: bash_pathlock_deny}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent gets a refusal naming the folders it may write to, and corrects itself. The owner sees nothing unless the agent gives up
 pieces:
   - build-hex/hooks/path-lock.py

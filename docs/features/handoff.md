@@ -9,6 +9,10 @@ evidence: None measured. Three earlier comparisons with another plugin (ECC) jud
 evidence_source: docs/strategy-is-cepa-worth-it.md, section 6
 use_30d: 105 handoff files written or refreshed in 10 WeGo repositories since 2026-11-30, and 56 in cepa. 22 of the 105 name the next session to open (22 / 105 = 21%). /common:handoff itself was typed 0 times, because /common:wrap-up writes the handoff (57 uses in WeGo)
 use_source: modification dates and content of .claude/handoffs/*.md under ~/coding/wego/* and ~/coding/cepa, and prompt events in ~/.claude/cepa-telemetry
+measure:
+  use: {not_measured: "wrap-up writes most handoffs and records nothing about them"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: handoff-seeds-gate}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the file .claude/handoffs/<branch>.md, and a new session that continues without being told where things stood
 pieces:
   - common/commands/handoff.md
@@ -19,7 +23,7 @@ pieces:
   - docs/handoff.md
 harness_needs: [run a script when the agent finishes a turn, inject text at session start, refuse a file write before it runs]
 next_version: keep
-next_version_note: First stage on Pi (intent, handoff, reports). Refusals by the gate that demands the origin sentence are not recorded.
+next_version_note: First stage on Pi (intent, handoff, reports). Refusals by the gate that demands the origin sentence were not recorded in the window of the hand reading, they are recorded since 2026-12-30.
 ---
 ## How it works
 

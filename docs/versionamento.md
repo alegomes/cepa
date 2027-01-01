@@ -1,6 +1,6 @@
 # Versionamento dos plugins e release notes
 
-Cada plugin do cepa (`common`, `board-flow`, `build-hex`, `maestro`, …) carrega
+Cada plugin do cepa (`common`, `board-flow`, `build-hex`, …) carrega
 uma versão semver no seu `plugin.json`. Este doc formaliza o que já era feito de
 fato: qual nível sobe, e o que a nota de release precisa dizer.
 

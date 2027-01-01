@@ -9,6 +9,10 @@ evidence: Asked at the end of a run, 32 of 37 runs got no answer before their de
 evidence_source: docs/estrategia-loops-longos.md section 4.1, largada events in the run records, and docs/strategy-is-cepa-worth-it.md finding F8
 use_30d: 36 of 50 WeGo launches showed at least one question (114 shown, 68 answered). The panel before closing appeared 20 times, and the owner's answer resumed the same run 4 times. In cepa, 17 of 37 launches, 27 shown, 10 answered
 use_source: largada, painel_antes_de_fechar and retomada_pelo_dono events in .claude/queues/*/until/*.jsonl under ~/coding, 2026-11-30 to 2026-12-30
+measure:
+  use: {source: runs, event: largada}
+  benefit: {source: runs, event: largada, where: {perguntas_respondidas: {min: 1}}, note: "launches with an answer; mid-run resumptions (retomada_pelo_dono) are left out"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a panel in the terminal before the first item and again when the queue runs dry, one question at a time with what a yes and a no will do, and "cepa run decide" or "cepa queue waiting" later
 pieces:
   - common/bin/cepa-run (launch panel, pre-read, subcommand decide)

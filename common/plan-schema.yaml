@@ -1,17 +1,14 @@
 # plan.yaml — schema v2 (canônico, cepa/common). Template anotado; copie o
 # bloco do modo que você quer para .claude/programs/<nome>/plan.yaml.
 #
-# Este arquivo é a FONTE ÚNICA do formato de plano do harness. Dois plugins o
-# consomem como irmãos, nenhum depende do outro:
-#   - maestro    → mode: parallel-waves  (forka N sessões em worktrees)
-#   - board-flow → mode: single-track    (um item por vez, sessões diferentes)
+# Este arquivo é a FONTE ÚNICA do formato de plano do harness. Dois modos:
+#   - mode: single-track    (um item por vez, sessões diferentes; board-flow,
+#                            /common:queue, /common:next, cepa run)
+#   - mode: parallel-waves  (ondas em worktrees; o plugin maestro, que executava
+#                            esse modo, foi removido em 2026-12-30: nada mais o
+#                            executa, e `cepa dor` ainda o lê)
 #
-# REGRAS DE COSTURA (design Maestro rev2.1, preservadas):
-# - /maestro:run lê EXCLUSIVAMENTE este arquivo, nunca BACKLOG.md — toda fonte
-#   futura (Jira/board-flow, discovery) entra escrevendo um plan.yaml válido.
 # - Plano é HIPÓTESE: quem executa re-valida sua fatia contra o main atual.
-# - Intake (parallel-waves): cada slice passa por `common/bin/cepa-dor <plan>
-#   --wave N` antes do fork; NOT-READY não forka.
 
 # VERSÕES
 #   1 — legado: só ondas, `mode` ausente. Todos os consumidores seguem lendo,
@@ -196,7 +193,9 @@ items:                          # ORDEM DA LISTA = ordem de execução. É o dad
     human_pending: null         # ainda não executado — sem rota a cobrar
 
 # ═══════════════════════════════════════════════════════════════════════════
-# MODO parallel-waves — ondas de slices em worktrees (Maestro)
+# MODO parallel-waves — ondas de slices em worktrees (sem executor: o plugin
+# maestro foi removido em 2026-12-30, volta pela tag before-maestro-removal;
+# o formato fica porque `cepa dor` o lê)
 # ═══════════════════════════════════════════════════════════════════════════
 # É o conteúdo do schema v1 inteiro, agora sob um `mode` explícito. Um plano v1
 # sem `mode` é exatamente isto e não precisa de migração.
@@ -213,7 +212,7 @@ items:                          # ORDEM DA LISTA = ordem de execução. É o dad
 #                               # contribuição de todas (ex.: openapi.yaml). Medido
 #                               # por `common/bin/cepa-hotspots <repo>` (refaz as
 #                               # fusões do histórico) e gravado aqui pelo modo de
-#                               # varrimento do /maestro:program-plan. Ausente ou
+#                               # varrimento do planejador de ondas (removido). Ausente ou
 #                               # vazio = nenhum dado — cepa-dor não veta nenhuma
 #                               # interseção de superfície, só avisa (afrouxa, não
 #                               # aperta; nenhuma migração de plano existente).

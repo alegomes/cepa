@@ -14,8 +14,7 @@ These are prompt contracts, so the guard has to be mechanical — prose that say
 "the command should also write the plan" is exactly what erodes silently.
 
 Guards:
-  - the plan schema is CANONICAL in common/ and documents both modes, and
-    maestro/plan-template.yaml stayed a pointer (no rival front-door);
+  - the plan schema is CANONICAL in common/ and documents both modes;
   - the single-track mode still carries the three fields that encode the losses
     (`why`, `human_pending`, ordered `items`);
   - /board-flow:triage persists the ordered plan (loss 1);
@@ -38,7 +37,6 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = REPO / "common" / "plan-schema.yaml"
-POINTER = REPO / "maestro" / "plan-template.yaml"
 
 FAILURES = []
 
@@ -87,14 +85,6 @@ def main():
         check(f"item declara `{field}` ({loss})",
               all(field in it for it in items),
               f"faltando em {[it.get('id') for it in items if field not in it]}")
-
-    # ── no rival front-door ─────────────────────────────────────────────────
-    pointer_txt = read(POINTER)
-    check("maestro/plan-template.yaml aponta para o canônico",
-          "common/plan-schema.yaml" in pointer_txt)
-    check("o ponteiro não reintroduziu uma cópia do schema",
-          "slices:" not in pointer_txt and "items:" not in pointer_txt,
-          "o template voltou a duplicar o schema — front-door rival")
 
     # ── producer: triage produces order + why and DELIVERS (loss 1) ─────────
     # Until stage 2 (2026-08-25) triage also WROTE plan.yaml, and these
@@ -152,8 +142,8 @@ def main():
           "Never invents an order" in nxt and "/board-flow:triage" in nxt)
     check("next é read-only sem --sync",
           "Read-only unless `--sync`" in nxt)
-    check("next recusa plano de ondas (é do maestro)",
-          "parallel-waves" in nxt and "/maestro:run" in nxt)
+    check("next recusa plano de ondas e diz que nada mais o executa",
+          "parallel-waves" in nxt and "before-maestro-removal" in nxt)
     # only the human closes the debt — otherwise the list becomes decoration
     check("só o usuário fecha um human_pending",
           "only the user clears it" in nxt)

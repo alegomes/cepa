@@ -32,10 +32,10 @@ That is one feeling and **three distinct losses**:
 nudge save context and look *backwards* — great for resuming *this* line of
 work, mute about the queue that preceded it. `/common:recap` is explicitly
 retrospective (you asked / I delivered). `/board-flow:drain` runs a whole column
-in priority order, but it's all-or-nothing with no human stop. `/maestro:run` is
-the closest relative and solves the other half — but it was built for *parallel
-execution in worktrees*, which is far too much machinery for "I have six items
-and I'll work them one at a time, across different sessions."
+in priority order, but it's all-or-nothing with no human stop. The waves of the
+`maestro` plugin (removed on 2026-12-30) solved the other half, but were built for
+*parallel execution in worktrees*, which is far too much machinery for "I have six
+items and I'll work them one at a time, across different sessions."
 
 ## The artifact
 
@@ -88,7 +88,7 @@ vocabulary of [how-it-fits.md](how-it-fits.md). Every reader (`cepa-queue`,
 `cepa-until`, `cepa-doctor`, the compass panel) reads BOTH layouts, and the new
 one wins when a name exists in both. `cepa-queue migrate --all` moves the
 existing queues (the whole folder, `until/` included, in one commit). Wave
-plans of `/maestro:program-plan` are not queues and stay in
+plans (of the removed `maestro` plugin) are not queues and stay in
 `.claude/programs/<name>/plan.yaml`. The command that writes it was renamed
 `/common:queue`. Inside a
 linked worktree that resolves to the MAIN clone, not to the current tree;
@@ -210,33 +210,12 @@ they alone know whether they actually ran the route. Never a green test, never a
 card status, never elapsed time. A list that closes itself is decoration, and the
 debt goes back to being invisible.
 
-## Relationship to the maestro
+## Relationship to waves plans
 
-Both read the same schema; neither plugin depends on the other.
-
-| | `single-track` | `parallel-waves` |
-|---|---|---|
-| Owner | board-flow / common | maestro |
-| Unit | one item at a time, across sessions | waves of slices forked into worktrees |
-| Extra fields | — | `surface`, `fork_after`, `acceptance_cmd`, `timeout_min`, … |
-| Floor | none | ≥4 demands (D7) |
-| Reader | `/common:next` | `/maestro:run` |
-
-The `parallel-waves` side is frozen since 2026-10-08: the conductor of `cepa-until` will absorb the fork and the merge train (decision 1 of [estrategia-cepa-proximo-nivel.md](estrategia-cepa-proximo-nivel.md); status in [maestro.md](maestro.md)). What follows about waves is kept as the record of what was built.
-
-Point a single-track queue at `/maestro:run` or `cepa-dor` and it refuses by
-**naming the right command**, instead of failing downstream with "no pending
-wave" — an error that says what went wrong but not what to do.
-
-Promoting single-track → a wave has a command since 2026-08-25:
-`/maestro:program-plan --from-plan <name>` (stage 4 below). What stays manual is
-the part that was the reason to call the whole promotion manual — declaring a
-disjoint surface and an executable acceptance per item is real work, worth doing
-only against a real demand, and no script invents it. What the command removed
-is the other half: which items may be promoted at all, and what the queue's
-`blocked_by` forces on the wave layout. That half was mechanical all along, and
-doing it by eye is how an item that another session had reserved ends up forked
-into a wave.
+The schema also describes `mode: parallel-waves`, the waves plan of the `maestro`
+plugin, removed on 2026-12-30. Nothing runs such a plan any more: every queue
+reader refuses it, the queue writer never overwrites it, and `cepa dor` still
+reads it. The way back is `git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin).
 
 ### Schema versions
 
@@ -333,26 +312,8 @@ is back. Reason (2026-10-15): three `responde` calls left the queue uncommitted,
 ended up in someone else's commit with the wrong message, and `cepa-until`, which refuses a
 dirty tree, would not start.
 
-**Stage 4 is built** (2026-08-25): `/maestro:program-plan --from-plan <name>`
-reads the `single-track` queue as its source instead of a prose file. This is
-the queue → waves promotion that the section below used to declare **manual**,
-and the answer to *"how do I use `program-plan` on a project with Jira"* — the
-`--source` flag only accepts a file, while the queue accepts the board (through
-`/common:queue --from-jira`). Reading the queue is mechanical too
-(`cepa-queue promote`), for the same reason as stages 1–3, and it decides three
-things prose cannot be trusted to keep: **who may become a slice** (only
-`pending` — `in_progress` is reserved by another session, so forking a wave on
-top duplicates someone's work; `blocked` stopped in an outside condition nobody
-has touched; `done`/`dropped` already left the queue), **what the `blocked_by`
-forces** (`onda_minima`, a floor: two items where one depends on the other
-cannot fork in the same wave even with disjoint surfaces, and excluding a
-blocker cascades to whoever depended on it), and **what happens to an open
-`human_pending`** (it becomes `human_gate: "open: …"`, which the intake gate
-refuses until somebody decides, instead of vanishing). Below the D7 floor of 4
-demands it stops and points at `/common:queue-run`, which runs the same queue
-in series with no worktree at all. Promoting never writes to the queue: the
-items stay `pending` there, and the residual risk — the same item now having
-two possible executors — is said out loud rather than designed away.
+**Stage 4**, the promotion of a queue into waves (`cepa queue promote`), was
+removed together with the `maestro` plugin on 2026-12-30.
 
 ### Who may write the queue, and what the writer refuses
 
@@ -368,10 +329,8 @@ blocking cycle, which is the nastiest of the
 four: with two items blocking each other nothing is ever a candidate, so
 `/common:next` reports the queue as finished rather than as stuck.
 
-It is also the mirror of `maestro-programs --check-name`. Both planners write
-into the same directory and the queue name is the caller's free choice, so
-each side refuses to overwrite the other's document: waves never overwrite a
-queue, and a queue never overwrites waves.
+It also refuses to overwrite a waves plan still on disk under the same name:
+writing the queue there would erase the waves.
 
 On a rewrite — repriorising is normal — the new list rules the order, the
 `title` and the `why`, which are planning decisions; the file on disk rules
@@ -385,5 +344,4 @@ erase the debt at the exact moment someone is re-reading the queue.
 - [`common/plan-schema.yaml`](../common/plan-schema.yaml) — the annotated schema, both modes
 - [commands.md](commands.md) — `/common:queue` (the writer), `/common:next`, `/board-flow:triage`
 - [board-flow.md](board-flow.md) — the tracker half: config, Implementation Summary contract
-- [maestro.md](maestro.md) — the `parallel-waves` sibling
 - [handoff.md](handoff.md) — resuming *this* line of work (the queue holds the work *around* it)

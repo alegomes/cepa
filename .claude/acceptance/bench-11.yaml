@@ -1,0 +1,83 @@
+schema_version: 1
+key: bench-11
+card: bench-11
+status: complete
+diff: 24a2fc25..0e9d8ee3
+audited_at: 2027-01-01T07:17:07-03:00
+audited_commit: 0e9d8ee30791cb8068e67b433795114a542db01b
+criteria:
+  - id: CS-11a
+    text: >
+      `bench clean` remove as worktrees e os ramos `bench/*` dos repos do cliente da
+      corrida.
+    altitude: cli
+    surface: "tests/eval/bench clean --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_clean.py::test_cs11, ::test_only_this_run, ::test_repos, ::test_left_behind, ::test_listing_fails, ::test_git_of_the_caller, ::test_unreadable_record, ::test_git_killed, ::test_not_a_refusal, ::test_no_run"
+      layer: cli
+    evidence: verified
+    run: "at 0e9d8ee3: tests/run-all.sh --quick bench -> arquivos rodados: 39 de 39, tudo verde (ok tests/test_bench_clean.py 62s)"
+    note: >
+      Met under two readings recorded in "Decided without asking", both open to the
+      owner's veto. (1) No linked worktree of a client repo is removed: at 052de178 a
+      grep of tests/eval/bench found no worktree created there (the one it handles is
+      the reviewer's, in the judged tree), and ba0600c0 adds none. What is removed are
+      the leftover trees of the run in /tmp/cepa-bench, which the tests show. (2) Only
+      bench/<id> and bench/<id>-<n> of this run's ids are deleted; other bench/*
+      branches stay and are named. A veto of either would reopen this criterion.
+  - id: CS-11b
+    text: >
+      Recusa enquanto `table` não tiver gravado o resultado da corrida
+    altitude: cli
+    surface: "tests/eval/bench clean --run (after tests/eval/bench table --run)"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_clean.py::test_cs11, ::test_no_result, ::test_result, ::test_records_changed, ::test_written_during_the_table"
+      layer: cli
+    evidence: verified
+    run: "same run at 0e9d8ee3: 39 de 39, tudo verde"
+    note: >
+      It also refuses when records changed after the result, and a run that never
+      reaches a decision is never cleaned. Both recorded in the spec.
+  - id: CS-11c
+    text: >
+      nunca toca em ramo que não comece por `bench/`.
+    altitude: cli
+    surface: "tests/eval/bench clean --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_clean.py::test_only_this_run (feature/x, feature/bench/<id>, <id>, and a symref bench/<id> pointing at feature/x), ::test_cs11, ::test_git_of_the_caller (GIT_DIR of another repo: its branches stay)"
+      layer: cli
+    evidence: verified
+    run: "same run at 0e9d8ee3: 39 de 39, tudo verde"
+  - id: CS-11d
+    text: >
+      Red test: `tests/test_bench_clean.py`: num repo de brinquedo com os ramos
+      `bench/a1`, `bench/b2` e `feature/x`, `bench clean` antes do resultado sai com
+      erro e os três ramos continuam; depois do resultado, só `feature/x` e o ramo
+      principal sobram.
+    altitude: cli
+    surface: "tests/eval/bench clean --run"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_clean.py::test_cs11"
+      layer: cli
+    evidence: verified
+    run: "same run at 0e9d8ee3: 39 de 39, tudo verde"
+    note: >
+      The test uses random ids in place of a1 and b2, because its trees live in the
+      real /tmp/cepa-bench. The literal names were also run at 052de178 (not repeated
+      since), in a temporary directory with a1 and b2 as ids of the run: before
+      the result exit 2 with bench/a1, bench/b2, feature/x and main left; after
+      `table`, exit 0 with feature/x and main.
+notes:
+  - "Run in the foreground at 0e9d8ee3, only tests/run-all.sh --quick bench. The runner prints one line per file, not per case: main() of test_bench_clean.py runs every test_* function (15 by grep) and exits 1 on any failed case. Full suite not run (belongs to the supervisor)."
+  - "0e2d662e..0e9d8ee3 touches tests/test_bench_clean.py, this file and docs/pair-review and docs/proof; tests/eval/bench is the same. The HEAD commit changes only the test: new cases (test_read_error, test_not_a_refusal, test_git_killed, a bare repo, a dangling link, a same-size record change) and stricter expected messages. By reading, no assertion was weakened. The verdict does not change."
+  - "test_read_error, test_not_a_refusal and test_git_killed load the command as a module with stubs; the criteria stay demonstrated by the subprocess cases at the cli surface."
+  - "docs/proof/bench-11.yaml is still the second UNPROVEN one (5475e8ae, two breaks no test catches). This audit ran no mutants, so it does not say the new cases catch them."
+  - "Red before the change, checked at 052de178: the bench of 24a2fc25, extracted to a temporary directory, answers `clean` with exit 2, invalid choice. The new test file was not run against it."
+  - "This audit ran no mutants and cleaned no real run or client repo."
+  - "ba0600c0: a failed `for-each-ref` is reported, exits 1 and the next repo is still cleaned (test_listing_fails); rev-parse, for-each-ref and `branch -D` of `clean` drop the caller's GIT_* (test_git_of_the_caller)."
+  - "Seen by reading, not run, outside the CS-11 criteria: remove_clone (tests/eval/bench line 1093, `git worktree remove` of /tmp/proof-<id>), which `clean` calls, still inherits the caller's GIT_*. It removes no branch."
+  - "Out of scope and not audited: --aggregate and data staying out of the repo (CS-12, bench-12)."

@@ -1,0 +1,61 @@
+id: bench-7
+verdict: OK-WITH-NOTES
+reviewed_commit: 1d1fb03f..5c2a9c3b
+notes: |
+  Quarta passada (5c2a9c3b, resposta à segunda prova UNPROVEN): sem defeito.
+  - Desde b59fad3b, em testes só mudou `tests/test_bench_validity.py` (três casos); produção igual.
+  - As comparações de saída são exatas (código, stdout, stderr). O caso do limite de uso confere os
+    quatro motivos de cada construção juntos na linha da tabela.
+  - `test_judgings_in_number_order` é sempre verde no código correto: `judged_tip` ordena por número
+    e a próxima pasta é o maior número mais 1, então a ordem de listagem não entra no resultado.
+  - Ele pega a ordem por nome em qualquer sistema de arquivos (10 antes de 2). Já a falta total de
+    ordenação depende da listagem: no APFS desta máquina o `glob` devolve 11 e 16 antes de 10 e 2
+    depois (conferido em diretório temporário), logo fica vermelho; em outro sistema não é garantido.
+  - `tests/run-all.sh bench_validity`: verde (23s).
+  - Breaks: recebi pelo orquestrador (bench:1965, :1953, :1394, vermelhos e restaurados). Conferi
+    por leitura que cada caso cobre a sua linha. Não refiz.
+
+  Terceira passada (b59fad3b, resposta à prova UNPROVEN): sem defeito.
+  - Desde 391a8e51, em testes só mudou `tests/test_bench_validity.py`; produção igual.
+  - Um caso por sobrevivente não equivalente, mais o de `read_record`. As comparações de saída são
+    exatas (código, stdout, stderr).
+  - Os casos de SIGTERM esperam o arquivo escrito pela sessão falsa (30s) antes do sinal e conferem
+    que o processo filho morreu; a sessão dorme 10s, então um comando que ignore o sinal fica vermelho.
+  - Não alcançam o `claude` real: o PATH é o falso mais SAFE_PATH (sem diretório com `claude`).
+  - `tests/run-all.sh bench_validity`: verde (23s). Os seis arquivos da bancada juntos, em paralelo,
+    3 rodadas: verdes.
+  - Breaks: recebi a lista pelo orquestrador (cada um vermelho e restaurado). Não refiz.
+  - Notas, sem conserto: o caso `chmod(0)` não falharia como esperado rodando como root; se o
+    `communicate` de `terminate_when` estourar, o processo não é morto (o sono de 10s limita).
+
+  Segunda passada (391a8e51, resposta ao NEEDS-FIX de 3bffd374): sem bloqueio.
+  - Os dois defeitos da primeira passada sumiram. `environment_stop`, `ENVIRONMENT` e a importação
+    de `classify_needs_human` não existem mais. A bancada lê só a chave `stopped_by` (tests/eval/bench,
+    em `judge_in`), então texto sobre o produto não invalida (falso positivo) e a redação do erro
+    do Docker não importa (falso negativo, desde que o juiz declare a chave). O ponto relacionado,
+    o filtro `teste-cego` do `classify`, também saiu.
+  - A chave só é lida com `needs-human`; ausente, repetida ou fora do conjunto invalida. Confere
+    com os bullets de CS-7 e com a linha de risco.
+  - O prompt não vaza braço: o parágrafo novo fala só da chave e das causas.
+  - O `proof-reviewer` já manda Docker fora do ar para `needs-human`, que é onde a chave é lida.
+  - `tests/run-all.sh --quick bench_`: 35 de 35 arquivos, tudo verde.
+  - Breaks: recebi a lista de quebras pelo orquestrador. Conferi por leitura que `test_prompt`,
+    `test_stopped_by_unreadable`, `test_needs_human_that_is_a_judgment`,
+    `test_stopped_by_the_environment`, `test_usage_limit_of_a_judgment`, `test_no_proof_file` e o
+    registro exato de `test_bench_judge.py` cobrem o que a lista diz. Não refiz as quebras.
+
+  Notas (nenhuma precisa de conserto neste item):
+  - Não verificado que o juiz real escreve `stopped_by` (já é risco declarado; conferir no CS-8).
+    Se omitir, o item é julgado duas vezes e descartado.
+  - "when exactly that kept the proof from running" (PROMPT) não diz o que declarar quando há Docker
+    parado e também outra causa (achado L4, por exemplo). Olhar o que o juiz escreve na etapa de ruído.
+  - Numa devolução, depois da primeira passada, `needs-human` sem `stopped_by` agora para a cadeia
+    como julgamento inválido. Segue os bullets da especificação.
+
+  Notas da primeira passada, todas ainda valem (o diff novo não toca esses pontos):
+  - Julgamento adiado de construção válida: um novo `rebuild` paga outra construção. O CS-8, ao
+    retomar, precisa chamar `judge`.
+  - `table` tira os braços dos registros existentes; o CS-9 precisa exigir os três.
+  - Braço histórico: a refação é determinística e descarta o item de todos os braços.
+  - Cota ainda esgotada na chamada seguinte, ou que apareça só no stderr, descarta o item.
+  - `cleanup` deixa os sinais ignorados até o `arm_signals` da tentativa seguinte.

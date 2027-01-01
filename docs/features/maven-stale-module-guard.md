@@ -9,6 +9,10 @@ evidence: In a sample of 366 sessions with a refusal in one client repository, 1
 evidence_source: the opening text of common/hooks/maven-reactor-guard.py, citing docs/investigations/2026-09-25-stale-e-reactor-no-wego.md
 use_30d: 44 refusals in two WeGo repositories, and 15 commands let through because none of their steps compiles (44 + 15 = 59 commands examined and recorded)
 use_source: maven_reactor_block and maven_reactor_allow events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, repositories named wego-* only
+measure:
+  use: {source: telemetry, event: [maven_reactor_block, maven_reactor_allow]}
+  benefit: {source: telemetry, event: [maven_reactor_block]}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the Maven command is refused with the corrected command to run
 pieces:
   - common/hooks/maven-reactor-guard.py

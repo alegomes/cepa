@@ -9,6 +9,10 @@ evidence: None that compares it with closing by hand. The 57 uses spread over si
 evidence_source: prompt events in ~/.claude/cepa-telemetry and the field alvo in ~/.claude/cepa-feedback/feedback-2026-*.jsonl
 use_30d: typed 57 times in the WeGo repositories and 18 times in cepa, 2026-11-30 to 2026-12-30. The check on "safe to exit" refused 0 times in WeGo and once in cepa
 use_source: prompt events with cmd common:wrap-up and safe_exit_gate events in ~/.claude/cepa-telemetry
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:wrap-up"}}
+  benefit: {source: telemetry, event: safe_exit_gate, where: {bloqueou: true}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one plan to approve, then a final report that ends with "Safe to exit", and the session branch gone from the list of copies
 pieces:
   - common/commands/wrap-up.md

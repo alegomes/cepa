@@ -9,6 +9,10 @@ evidence: None. Nothing measures an agent with a rule against the same agent wit
 evidence_source: no measurement exists
 use_30d: not measured
 use_source: the harness does not record which skill an agent loads. What can be counted is how many of the agent and command files name each rule, for example conversational-response and active-listener 49 each, scope-discipline 46, till-done 41
+measure:
+  use: {not_measured: "which skill an agent loads is not recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: indirectly, in the shape of what agents hand back (a "Breaks" section, claims marked as verified or assumed, disagreements between reviewers named instead of averaged)
 pieces:
   - common/skills/scope-discipline/SKILL.md

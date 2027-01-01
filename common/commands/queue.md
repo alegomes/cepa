@@ -1,5 +1,5 @@
 ---
-description: The single writer of the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`: the document that keeps the ORDER of the items and the WHY of each position, which is what a tracker loses. Four sources: `--from-spec` turns each success criterion of a /common:spec specification into an item, inheriting the order of the text (and saying so); `--from-epic` with `--cycle N` turns each sentence of a cycle's "What it crosses" in a /common:epic Epic into an item and the cycle's demonstration script into the queue's `demonstrates:`; `--from-jira` takes the classification of /board-flow:triage (which reads the cards and hunts evidence in the code) and records the order it proposed; or a queue dictated by hand, for a repo with no tracker and no spec. Needs no Jira. Refuses to overwrite a `parallel-waves` file of /maestro:program-plan. /common:next reads the queue afterwards.
+description: The single writer of the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`: the document that keeps the ORDER of the items and the WHY of each position, which is what a tracker loses. Four sources: `--from-spec` turns each success criterion of a /common:spec specification into an item, inheriting the order of the text (and saying so); `--from-epic` with `--cycle N` turns each sentence of a cycle's "What it crosses" in a /common:epic Epic into an item and the cycle's demonstration script into the queue's `demonstrates:`; `--from-jira` takes the classification of /board-flow:triage (which reads the cards and hunts evidence in the code) and records the order it proposed; or a queue dictated by hand, for a repo with no tracker and no spec. Needs no Jira. Refuses to overwrite a `parallel-waves` file (a waves plan of the removed maestro plugin). /common:next reads the queue afterwards.
 argument-hint: <name> [--blocks <file> | --no-blocks] [--from-spec docs/spec/<slug>.md | --from-epic docs/epics/<name>.md --cycle N | --from-jira [column|handoff.json]] [--dry-run] [--on-missing refuse|keep|drop]
 interaction: conversational
 ---
@@ -39,10 +39,10 @@ Stage 2 closed the other side: `/board-flow:triage` **stopped writing**
 then "one writer" is literal — the queue has a single author, and the Jira
 source is one of the three instead of the prerequisite.
 
-**This does not plan waves.** `mode: parallel-waves` is another document, with
-another author (`/maestro:program-plan`) and another executor (`/maestro:run`):
-it has a disjoint surface, a fork point and an executable acceptance per slice.
-Both live in the same directory and are told apart by an internal field, so
+**This does not plan waves.** `mode: parallel-waves` is another document: a
+waves plan of the maestro plugin, removed on 2026-12-30 (nothing runs it any
+more; way back: tag `before-maestro-removal`). It has a disjoint surface, a fork
+point and an executable acceptance per slice. Both live in the same directory and are told apart by an internal field, so
 this command **refuses** to write to a name that is already a wave plan,
 instead of erasing it.
 

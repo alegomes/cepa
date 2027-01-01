@@ -1,0 +1,47 @@
+id: bench-6
+verdict: OK-WITH-NOTES
+reviewed_commit: 20713a67..2f37819f
+notes: |
+  Terceira passada (2f37819f, resposta à segunda prova UNPROVEN): sem bloqueio.
+  - Só `tests/test_bench_bounce.py`: dois casos novos (quebras N3 e H7 da prova) e um parâmetro
+    opcional `committed` no auxiliar `proof`. Nenhuma asserção removida ou afrouxada; produção
+    intocada; sem escopo extra.
+  - N3: o gancho aponta a árvore para um diretório privado do teste, sem apagar o `/tmp/cepa-bench`
+    compartilhado, e exige o diretório criado e a devolução "1".
+  - H7: mesma data de autor, datas de commit distintas em dois ramos; os valores esperados
+    (`unproven`, 1, `proven`) batem com a ordem que `proof_history` aplica.
+  - `tests/run-all.sh --quick bench_bounce`: 29 de 29 arquivos, tudo verde.
+  - Não recebi o relatório do pair-dev deste commit, então não conferi a seção Breaks dele. O commit
+    não muda comportamento. Não refiz as quebras N3 e H7.
+
+  Segunda passada (79e3f2d7, resposta à primeira prova UNPROVEN), ainda válida: sem bloqueio.
+  - Produção: uma linha em `bounce_text` descarta NULs antes de medir e cortar o texto. Correta.
+  - O auxiliar `hooked` não é vazio: os testes exigem efeitos que só o gancho produz.
+  - As dez quebras reaplicadas em cópias são relato do pair-dev; não refiz.
+
+  Primeira passada (20713a67..c7b6a715), ainda válida:
+  Sem bloqueio. Faz o que o CS-6 pede; não achei bug na cadeia, no limite de três devoluções,
+  nos sinais, na limpeza nem no `judge_once`, e nada de CS-7/8/9 entrou.
+
+  Conferido:
+  - `tests/run-all.sh --quick bench_bounce bench_judge bench_historical`: 32 de 32 arquivos, tudo verde.
+  - Primeira passada, número de devoluções e veredito final ficam em campos separados de
+    `bounces.json`; o teste declarado cobre `unproven, unproven, proven` e a parada na terceira.
+  - Sinais: cada sessão rearma o tratador; o `cleanup` os ignora e o registro da devolução e o
+    `bounces.json` são gravados ainda nessa janela, então uma devolução válida não se perde do estado.
+  - `judge_once`: recusa antes do lançamento continua sem deixar diretório, agora por sessão.
+  - O juiz recebe a devolução pelo mesmo `blind_commit`; o ramo `bench/<id>-<n>` não aparece para ele.
+  - A seção Breaks existe no relatório (cerca de 60 quebras). Não refiz. Não repeti a medição de
+    `--resume` no Claude Code real.
+
+  Notas (nenhuma precisa de conserto neste item):
+  - No braço A, `bounces` e `final_verdict` vêm do histórico mesmo quando o juiz de hoje deu `proven`
+    na primeira passada. O registro pode ter primeira passada `proven` com final `unproven`, ou com
+    devoluções maiores que zero. A especificação diz isso ao pé da letra; o CS-9 precisa tratar.
+  - `proof_history` (tests/eval/bench) lê todos os ramos menos `bench/*` e ordena pela data de autor.
+    Duas tentativas paralelas do mesmo item em ramos diferentes se intercalam e inflam `bounces`.
+  - `judged_already` reaproveita um julgamento válido do mesmo commit sem olhar o `--model`, a versão
+    do juiz nem `excluded_paths`. O `table` só barra a diferença de versão; fica para o CS-9.
+  - `resumable` roda antes do primeiro julgamento: construção inválida, config alterada ou árvore
+    sobrando recusam `judge --bounce` mesmo que a primeira passada fosse `proven`. Sem `--bounce`
+    o julgamento segue funcionando.

@@ -9,6 +9,10 @@ evidence: None measured. What is known is the owner's request of 2026-11-26 for 
 evidence_source: BACKLOG.md, section on cepa <sub> (origin fb-20261126-2), and tests/test_messages_use_cepa_sub.py
 use_30d: not measured
 use_source: Commands typed in a terminal are not recorded. It would need one event per dispatch with the subcommand name. Sessions opened are recorded (846 session starts in WeGo repositories and worktrees, 2026-11-30 to 2026-12-30) but the record does not say whether cepa or plain claude opened them
+measure:
+  use: {not_measured: "commands typed in a terminal are not recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: cepa help in the terminal, lines such as "cepa run decide <queue>" in every message Cepa prints, and a refusal with the nearest name after a typo
 pieces:
   - common/bin/cepa

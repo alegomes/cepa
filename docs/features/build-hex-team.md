@@ -9,6 +9,10 @@ evidence: None that it beats a pair of agents. The leads and the reviewers aroun
 evidence_source: docs/spec/bancada-de-medicao.md (section Problema) and docs/strategy-is-cepa-worth-it.md, section 2.4
 use_30d: 246 sessions in five WeGo repositories used at least one of the 13 team agents, 2026-11-30 to 2026-12-30. Together they took 42.2% of the tokens spent there (2,158,980,556 / 5,121,121,602)
 use_source: token_usage events (field por_agente, input + output + cache tokens, agents named build-hex:* except proof-reviewer) in ~/.claude/cepa-telemetry, repositories named wego-* only
+measure:
+  use: {source: telemetry, agent: ["build-hex:adapter-dev", "build-hex:api-dev", "build-hex:code-reviewer", "build-hex:domain-dev", "build-hex:engineering-lead", "build-hex:epic-author", "build-hex:integration-analyst", "build-hex:planning-lead", "build-hex:product-manager", "build-hex:qa-engineer", "build-hex:refactor-advisor", "build-hex:security-reviewer", "build-hex:validation-lead"]}
+  benefit: {not_measured: "no comparison with a smaller team is recorded"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one commit per task on the branch, and a verdict file per item in docs/validation/<item>.yaml saying ready or blocked
 pieces:
   - build-hex/agents (13 team agents; the 14th file, proof-reviewer.md, belongs to the proof gate)

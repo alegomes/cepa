@@ -9,6 +9,10 @@ evidence: 33 items declared done failed the supervisor's build in 30 days and le
 evidence_source: volta_vermelha events in .claude/queues/*/until/*.jsonl under ~/coding, and docs/spec/full-build-per-batch.md, section "Problema"
 use_30d: in five WeGo repositories, 196 full builds for 188 delivered items (162 green, 34 not), 78 builds postponed to a later item, 9 red returns, and 13 starting points built before the first item (6 of them red). In cepa, 226 builds and 24 red returns
 use_source: verify, verify_adiado, volta_vermelha, partida_conferida and item_end events in .claude/queues/*/until/*.jsonl under ~/coding, 2026-11-30 to 2026-12-30
+measure:
+  use: {source: runs, event: verify}
+  benefit: {source: runs, event: verify, where: {verde: false}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: build lines between items in the terminal, a side branch until/<run>-vermelho-<item> holding a red item's commits, and the item back in the queue with the failed test named
 pieces:
   - common/bin/cepa-run

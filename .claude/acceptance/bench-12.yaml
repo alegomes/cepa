@@ -1,0 +1,56 @@
+schema_version: 1
+key: bench-12
+card: bench-12
+status: complete
+diff: 9179a896..11d27fc0
+audited_at: 2027-01-01T08:20:09-03:00
+audited_commit: 11d27fc041bdb0fbffb0cec3082cd387c04f0bc0
+criteria:
+  - id: CS-12a
+    text: >
+      Tudo o que a bancada grava vai para `~/.claude/cepa-bench/` ou para
+      `/tmp/cepa-bench/` (the home can be moved with CEPA_BENCH_HOME, and
+      --blind-read takes a folder); none of it enters the Cepa repo.
+    altitude: cli
+    surface: "tests/eval/bench list|rebuild|judge|table|clean"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test, ::test_home_in_a_tree, ::test_git_of_the_caller, ::test_trees_unknown, ::test_blind_read_folder; default home: tests/test_bench_list.py::test_default_home, tests/test_bench_judge.py::test_default_home"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data (at 11d27fc0) -> arquivos rodados: 29 de 29, tudo verde (ok test_bench_data_stays_out.py 9s)"
+  - id: CS-12b
+    text: >
+      `bench table --aggregate` imprime a versão que pode ir para `docs/`: contagens
+      por braço, a conta e a decisão, sem texto de item, sem id de item, sem nome de
+      repo e sem commit.
+    altitude: cli
+    surface: "tests/eval/bench table --run <name> --aggregate"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test (whole stdout compared, empty stderr), ::test_unfinished_and_discarded, ::test_extra_arm, ::test_nothing_counted, ::test_no_cost, ::test_rows, ::test_order_of_what_is_lacking, ::test_help, ::test_writes_nothing, ::test_gates"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data (at 11d27fc0) -> arquivos rodados: 29 de 29, tudo verde (ok test_bench_data_stays_out.py 9s)"
+  - id: CS-12c
+    text: >
+      Red test: `tests/test_bench_data_stays_out.py`: depois de `list`, `rebuild`,
+      `judge` e `table` sobre o repo de brinquedo, `git status` do repo Cepa não
+      mostra arquivo novo fora de `tests/`; e a saída de `--aggregate` não contém o
+      nome do repo de brinquedo, nenhum id de item da lista e nenhum dos commits.
+    altitude: cli
+    surface: "tests/eval/bench list, rebuild, judge, table, table --aggregate"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data (at 11d27fc0) -> arquivos rodados: 29 de 29, tudo verde (ok test_bench_data_stays_out.py 9s)"
+notes:
+  - "Second audit. The first (INCOMPLETE at 6efa0bc7) had two gaps, both closed: the declared test now runs from a private toy Cepa repo (main clone and two worktrees) and accepts no new file outside tests/, marked or not; the default-home tests ran green."
+  - "'The Cepa repo' in CS-12c is read as a toy repo holding copies of bench, common and build-hex, from which the copied bench resolves its own repo. It avoids noise from tests running in parallel."
+  - "Check of the detector: test_declared_red_test run against two throwaway mutants of bench in a mktemp dir (unmarked file in the cwd; unmarked file in common/ of the checkout). Each failed on 'nothing new in the Cepa repo' only. The removed test_the_detector is covered by this run, not by a test in the tree."
+  - "By reading, not a run: besides the two folders, bench involves the --blind-read folder (CS-10), bench/* branches in the client repo (CS-3, CS-5) and the proof reviewer's /tmp/proof-<build id> worktree, removed after the session. None is in the Cepa repo."
+  - "Full suite not run (belongs to the supervisor)."
+  - "Third audit, at 11d27fc0. git diff a1fbcf61 11d27fc0 -- tests touches only test_bench_data_stays_out.py: two new tests (order of the lacking lines, --help text), refusals now compare exit code, stdout and the whole stderr, and the linked run folder is refused for every command. No assertion removed or weakened; test_declared_red_test is unchanged."
+  - "The default-home tests (test_bench_list.py, test_bench_judge.py) were not rerun: those files and tests/eval/bench are unchanged since a1fbcf61, where they ran green (32 de 32 with --quick bench_data bench_list bench_judge)."

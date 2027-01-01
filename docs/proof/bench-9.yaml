@@ -1,0 +1,44 @@
+schema_version: 2
+card: bench-9
+verdict: proven
+proof_level: full
+reviewed_at: 2027-01-01T03:43:00-03:00
+base_commit: 4499b5ba
+head_commit: addbdaad2fbe08794e0003e0b536d3cc0d57ffb3   # last commit with code or tests: 8d305785
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (session_logs, rounds_of, judges_and_bounces, message_of, spent, first_pass_cost, is_test, removed_by, tests_rewritten, rewritten_by, original_session, build_in tests_rewritten key, arm_state, figure, chain_of, bounced_cost, diff_lines, refusals, measure_lines, measures, first_passes, compare, decision, table, constants JUDGES..MEASURES)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records; only the model sessions are faked
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "Second proof. Checked before carrying anything over: git diff f9024922 HEAD -- tests/eval/bench is empty; under tests/ only test_bench_table.py and test_bench_historical.py changed. The one changed assertion line in test_diff goes from '+19 -2 lines in 18 file(s)' to '+20 -2 lines in 19 file(s)' because the fixture gained NOTES.MD; no assertion was removed."
+        - "cepa mutate bench-9 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 165 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-9.yaml:1-81 docs/pair-review/bench-9.yaml:1-5 docs/pair-review/bench-9.yaml:7-15 docs/pair-review/bench-9.yaml:17 docs/pair-review/bench-9.yaml:19-28 docs/pair-review/bench-9.yaml:30-34 docs/pair-review/bench-9.yaml:36-37 docs/proof/bench-9.yaml:1-45 docs/spec/bancada-de-medicao.md:163-168 docs/spec/bancada-de-medicao.md:174"
+        - "GREEN, throwaway worktree at addbdaad: cepa-isolate -- tests/run-all.sh bench_table bench_historical bench_judge_blind -> 3 of 3, 'tudo verde'; bench_validity bench_noise bench_rebuild -> 3 of 3, 'tudo verde'."
+        - "The 32 non-equivalent survivors of the first proof, same replacements, covering file only, all RED now. test_bench_table.py: H-judgeless, L-attempt, Y-len, D-nolower, G-floatonly, G-anytype, H-nonecheck, E-allfiles, Y-swap. test_bench_historical.py: W-anyresult, M-noreset, M-nopunct, M-nonorm, M-absstar, M-nows, M-noexact, M-rmanywhere, J-firststart, R-textresets, J-le-left, J-le-right, J-gt0, J-noseen, R-endlast, R-nodonereset, P-nouuid, P-nofallback, P-anytype, F-zero, F-zero2, W-nodict, B-noguard."
+        - "Sample of 10 of the 156 caught before, run again, each RED: K-nokey, S-noparent, R-nofinished, F-firstbounce, W-nofailed, RETIRE-71, ALPHA-007, H-nomade, D-renames, O-swap."
+        - "CARRIED from the first proof (f9024922), not run again: the other 146 caught breaks. The command is byte for byte the same and no assertion was removed."
+        - "Equivalent (3), not run again. R-noendreset (`start, end, done = stamp, \"\", False` keeps the old `end`): it shows only in a resumed round with no answer, which is never rounds[0], and only rounds[0][1] and rounds[-1][0] are read. M-noflags (the `arg.startswith('-')` skip removed): '-rf' matches only a path with a component named '-rf'. X-pstrict (`p <= ALPHA` -> `p < ALPHA`): p is k/2^n with n the counted items and never equals the float 0.05."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has a break that turns a test red, the `except Exception` of rewritten_by included (B-noguard, RED now)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "carried from the first proof at f9024922, tests/eval/bench unchanged since. Real `table` command on hand-corrupted records: wrong values print 'unknown' and hold the decision, or rc 2 'bench: refused: ...'; no traceback, no wrong figure."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "PROVEN. No defect found. The 32 breaks without a test of the first proof now turn a test red, the sample of caught breaks is still red, the other caught breaks are carried over with the command unchanged, and the three remaining survivors change no behaviour. Not run: full suite (supervisor), any real claude session, any real run end to end."

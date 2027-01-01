@@ -9,6 +9,10 @@ evidence: None. Nothing compares sessions with and without a recorded intent
 evidence_source: no measurement exists
 use_30d: 41 intents recorded in 35 WeGo sessions, the step cursor moved 100 times in 33 sessions, and 36 sessions closed on the last step of their plan. In cepa, 24 intents in 22 sessions and 47 moves. /common:whereami was typed once, in cepa. Two owner reminders were written, both in cepa
 use_source: intent.written, intent.cursor_advanced, intent.finished_at_last_step and reminder.written events, and prompt events, in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, wego-* and cepa counted apart
+measure:
+  use: {source: telemetry, event: "intent.written"}
+  benefit: {source: telemetry, event: "intent.finished_at_last_step"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one line per turn with the purpose, step N of M and how many turns the step has lasted, and the full answer in /common:whereami
 pieces:
   - common/bin/cepa-intent

@@ -53,6 +53,10 @@ artifact, so there is no agent allowlist here.
 The `proof_verdict` telemetry event of an accepted `unproven` carries the list
 as `reasons` (CS-9); `unproven_reason_text` stays out of the ledger.
 
+Every refused file is kept, byte for byte, in `refused-proofs/` under the
+telemetry dir, and the event of the refusal names it in `refused_file` (null when
+saving failed). A refused Write never reaches disk, so there is no other copy.
+
 `proof_level` is `none` or `full`; a file without it is judged as before, any
 other value blocks.
 
@@ -88,6 +92,28 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_vendor"))
 
 
+def _telemetry_dir() -> Path:
+    return Path(os.environ.get("CEPA_TELEMETRY_DIR") or (Path.home() / ".claude" / "cepa-telemetry"))
+
+
+def keep_refused(card: str, content: str):
+    """Copy of a refused proof under `refused-proofs/` in the telemetry dir.
+    Returns the path relative to that dir, or None when saving failed: the
+    refusal stands either way."""
+    try:
+        # cut by bytes: a file name holds 255 of them
+        stem = card.encode("utf-8", "replace")[:150].decode("utf-8", "ignore")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        rel = f"refused-proofs/{stem}.{stamp}-{os.getpid()}.yaml"
+        target = _telemetry_dir() / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "xb") as f:
+            f.write(content.encode("utf-8", "surrogatepass"))
+        return rel
+    except Exception:
+        return None
+
+
 def _t_emit(event: str, cwd: str = None, **fields) -> None:
     """Minimal inline mirror of common/hooks/_telemetry.py (cross-plugin import
     is fragile across versioned cache dirs, so the ~20 lines are duplicated).
@@ -109,7 +135,7 @@ def _t_emit(event: str, cwd: str = None, **fields) -> None:
         entry = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                  "event": event, "repo": repo}
         entry.update(fields)
-        tdir = Path(os.environ.get("CEPA_TELEMETRY_DIR") or (Path.home() / ".claude" / "cepa-telemetry"))
+        tdir = _telemetry_dir()
         tdir.mkdir(parents=True, exist_ok=True)
         with open(tdir / f"events-{entry['ts'][:7]}.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
@@ -1105,6 +1131,8 @@ def main():
     def emit_verdict(**fields):
         if level:
             fields["level"] = level
+        if fields.get("blocked"):  # every refusal here carries a tag
+            fields["refused_file"] = keep_refused(card, content)
         _t_emit("proof_verdict", cwd=hook_cwd, card=card, **fields)
 
     # A level name outside the closed set blocks under ANY verdict: the point is
@@ -1457,7 +1485,8 @@ def main():
         file=sys.stderr,
     )
     _t_emit("proof_block", cwd=hook_cwd, card=card,
-            declared="proven", computed=computed)
+            declared="proven", computed=computed,
+            refused_file=keep_refused(card, content))
     sys.exit(2)
 
 

@@ -73,9 +73,8 @@ the full design):
 ### path-lock.py × 6 (PreToolUse, matcher `Edit\|Write\|MultiEdit\|NotebookEdit`)
 
 Owners: `build-team/hooks/`, `build-hex/hooks/`, `discovery/hooks/`,
-`design/hooks/`, `docs-topology/hooks/`, `marketing/hooks/`. (`build-solo` and
-`maestro` ship no path-lock: `build-solo` is deliberately hookless,
-`maestro` has no agents of its own to lock.)
+`design/hooks/`, `docs-topology/hooks/`, `marketing/hooks/`. (`build-solo`
+ships no path-lock: it is deliberately hookless.)
 
 Enforces per-agent write allowlists. Each instance has a `PLUGIN_NAME`
 constant and an `ALLOWED_WRITES` dict keyed by agent name.
@@ -963,6 +962,11 @@ exactly `unproven` (any case) also carries `reasons`, the file's
 `unproven_reasons` list as written (same order, repeats kept), which
 `cepa metrics` counts. Refused writes, other verdicts and `ui-*` files carry no
 `reasons`, and `unproven_reason_text` never goes to the ledger.
+A refused file never reaches disk, so the hook keeps a copy of it, byte for byte,
+in `refused-proofs/` under the telemetry folder, and the event of the refusal
+names the copy in `refused_file` (null when saving failed; the refusal stands).
+Files refused by `ui-proof-verdict-guard.py` are not kept
+(`tests/test_proof_refused_file_kept.py`).
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

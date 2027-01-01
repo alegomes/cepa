@@ -1,0 +1,56 @@
+schema_version: 2
+card: bench-4
+verdict: proven
+proof_level: full
+reviewed_at: 2026-12-31T18:26:00-03:00
+base_commit: f226907c
+head_commit: 43ef1c1d199762df9234b44167e2f83b25283fd4   # last commit with code or tests: b99b38ae
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (rebuild --config historical: from_history, original_session, events_of, seconds, publish; refactored transcript_of, save_build, report, read_attempts, read_stream)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos; records, logs and transcripts are fixtures
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "cepa mutate bench-4 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 155 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-4.yaml:1-68 docs/pair-review/bench-4.yaml:1-7 docs/pair-review/bench-4.yaml:9-21 docs/pair-review/bench-4.yaml:23-28 docs/pair-review/bench-4.yaml:30-36 docs/proof/bench-4.yaml:1-53 docs/spec/bancada-de-medicao.md:151"
+        - "git diff --stat b9f73dfd..HEAD: tests/eval/bench unchanged; the only test file changed is tests/test_bench_historical.py. No existing case loosened: only the History(side=True) fixture and the docstring of its one case changed (plus the imports and a local merge helper). With side=False the base and self.commits ([first, x]) are as before; no assertion changed."
+        - "GREEN, throwaway worktree at 43ef1c1d under cepa isolate: test_bench_historical 144 ok (3 runs), test_bench_list 108 ok, test_bench_rebuild 540 ok, test_bench_judge 528 ok; 0 FAIL each."
+        - "71 manual breaks of tests/eval/bench, one at a time, at most 6 worktrees in parallel: 60 RED, 11 survive. Each was run against test_bench_historical first and, while green, against list, rebuild and judge."
+        - "Earlier survivors, repeated (10): '--ancestry-path' RED (merged: the record and the printed line), '--date-order' RED, '--author-date-order' RED; 7 still survive (atomic write, base...head, head_commit first, entry base_commit, entry repo, said_of system only, projects/**)."
+        - "Held only by the reshaped merge case, repeated: '--no-merges', '--first-parent', '--topo-order' all RED. New and also RED there: '--max-parents=1', '--max-count=4', '--simplify-merges', '--exclude-first-parent-only', list sorted by sha."
+        - "Also RED: no --reverse, --boundary, --simplify-by-decoration, --all, --merges, four wrong range ends, ancestor check removed or swapped, commit peel and bad-first refusal, publish removed / at base / overwriting / silent, valid always true, session_id, item_text, first cost-state, first record, any session, each missing-value reason, seconds() bounds and bool, events_of decoding, rounding and UTC of the time, exit code, configuration read, session name check (red in test_bench_list)."
+        - "The other reds of the second proof (102 breaks, 92 red at b9f73dfd) stand: the code is the same and no case that caught them changed."
+        - "SURVIVED, cosmetic -- save_build writing the .json directly, without .partial and os.replace: differs only if the process dies mid write. The atomic write was inline in rebuild before this card and had no case either."
+        - "SURVIVED, cosmetic -- '--min-parents=1' on the rev-list of from_history: drops only a commit with no parent inside base..head, which needs a merge of unrelated history."
+        - "SURVIVED, cosmetic -- pathspec '-- .' added to that rev-list: drops from 'commits' a commit that changes no file (an empty commit, a merge that brought nothing); no fixture has one. Branch, diff, tokens, time and versions do not change, and the list is only counted by the command. Frequency in real ranges not measured."
+        - "SURVIVED, cosmetic -- pathspec '-- src' added to that rev-list: an argument made up to fit the fixtures, all under src/; same effect on the list only."
+        - "SURVIVED, equivalent -- '--cherry-pick' on that rev-list: it acts only on a symmetric difference."
+        - "SURVIVED, equivalent -- 'base...head' instead of base..head: from_history has already required base to be an ancestor of head."
+        - "SURVIVED, equivalent -- record head_commit 'first' instead of 'head': bench list writes first_pass_commit as the full sha."
+        - "SURVIVED, equivalent -- from_history given entry['base_commit'] instead of the resolved base: list takes it from the item_start head, a full sha."
+        - "SURVIVED, equivalent -- record repo from entry['repo'] instead of str(Path(entry['repo'])): list writes an already resolved path."
+        - "SURVIVED, equivalent -- said_of narrowed to system events: read_stream takes from the log only the system/init event (the result event is replaced by the one appended)."
+        - "SURVIVED, equivalent -- transcript_of globbing projects/**/ instead of projects/*/: the transcript of a session is at projects/<p>/<session>.jsonl."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has a break that turns a test red."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "code unchanged since the second proof, whose probe (first pass merging a branch forked before the base -> exit 0, valid, 5 of 5 commits) is now the merge case of the suite, green here. Non-UTF-8 bytes, deep nesting, Unicode line separator, wrong types and cost as text are cases of the suite."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "No defect. The missing case of the second proof (--ancestry-path) is closed and no existing case was loosened. The 11 survivors are cosmetic (4) or equivalent (7). Not run: full suite and build (supervisor), real claude tests."

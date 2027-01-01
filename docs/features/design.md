@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: no session in a WeGo repository used any of its 6 agents in 30 days (0 of 691 token records), and no file changed under a docs/design folder. 10 such files exist on disk, in one repository
 use_source: token_usage events (field por_agente, agents named design:*) in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30, and docs/design under ~/coding/wego
+measure:
+  use: {source: telemetry, agent: ["design:design-critic", "design:design-lead", "design:design-system-keeper", "design:prototyper", "design:ux-architect", "design:visual-designer"]}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: files under docs/design/ in the project, a link to a prototype, and a verdict of ship, revise or block
 pieces:
   - design/agents

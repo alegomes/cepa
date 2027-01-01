@@ -1,0 +1,59 @@
+schema_version: 2
+card: v-next-feature-usage
+verdict: proven
+proof_level: full
+reviewed_at: 2027-01-01T10:08:00-03:00
+base_commit: 11d25641
+head_commit: 3d19e23d   # last commit with code or tests: bd63bbda
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "bin/features-usage.py (whole new command)"
+      module: bin
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over temporary sheets, ledger and runs root
+    - class: "bin/features-index.py (measure validation, id check, measured_in check, link to the newest table)"
+      module: bin
+      external_observable: true
+      substituted_by_double: null   # the real functions, imported from the file
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      run: "Throwaway worktree at 3d19e23d, one copy per break, driver and harness under cepa-isolate, fake claude first in PATH and empty HOME: tests/run-all.sh features_usage. Unbroken copy rc=0. 49 hand breaks: 40 rc=1 with a named failing case, 9 rc=0 (listed below), 0 NOAPPLY, 0 timeout; fake claude never called."
+      results:
+        - "cepa mutate v-next-feature-usage --queue proxima-versao-fase-1 (at 3d19e23d) -> 40 breaks, 40 killed, 0 survived, 0 timeout, 949 lines not_mutated."
+        - "Carried over from the second round (a33fde98): 'git diff a33fde98 HEAD -- bin tests' changes only the id check, the CR note check, the lone-CR refusal, check_writable and the write block of main; tests only gained cases (one list in test_pointer_lands_after_the_whole_block gained an entry), none removed."
+        - "Five survivors of the second round re-applied: n-check-presence RED ('a measured_in folded by hand'), n-block-notab RED ('a tab-only line in a quoted reason'), n-sub-all RED ('two measured_in lines'); n-check-value and n-days-ge still survive."
+        - "Changed lines, RED: features-index.py note-CR check dropped, id_problems always empty / inverted / not called / other message; features-usage.py id check off / without the 'id in head' guard, lone-CR check off / refusing any CR / other message, check_writable off / without is_file / without os.access / parent always taken / wrong grandparent / without is_dir / is_dir only / X_OK only, dry run returning before the pointer check, writability loop over the table only / sheets only / first sheet only / empty, OSError not caught (before and during the writes), mkdir removed / without exist_ok, sheets or table left out of the write loop, write removed, pointer computation removed, error message naming the table / without the partial-write words / without 'run again' / on stdout, exit code 0, 'Nothing written' removed."
+        - "SURVIVED n-check-value (features-usage.py:305, only the measured_in value compared): differs only when another key changes while measured_in stays right, which needs a 'measured_in:' line at column 0 inside a multi-line quoted value. Nobody writes that."
+        - "SURVIVED n-days-ge (features-usage.py:332, '>' -> '>='): only a window starting exactly on 0001-01-01."
+        - "SURVIVED i-id-str (features-index.py:140, str(head.get('id')) == path.stem): differs only for a sheet whose file name is a number; sheets are named after features."
+        - "SURVIVED u-cr-text (features-usage.py:290, lone CR searched in the whole file instead of the header): differs only for a lone CR in a sheet body."
+        - "SURVIVED u-w-nox (features-usage.py:317, X_OK dropped): only a folder that is writable and not searchable."
+        - "SURVIVED u-target-init (features-usage.py:357, 'target = out' removed): only observable if mkdir fails after check_writable passed (race or full disk); the line only names the table in that message."
+        - "SURVIVED u-mkdir-noparents (features-usage.py:359): no behaviour change, docs/features exists whenever a sheet was loaded."
+        - "SURVIVED u-order (features-usage.py:360, sheets written before the table): differs only when a write fails midway (the swapped order would leave pointers to a table that does not exist). The shipped order, table first, is the safe one; no test pins it."
+        - "SURVIVED u-msg-strerror (features-usage.py:363, the system's reason replaced by a fixed word): the file name and the advice are asserted, the reason text is not."
+        - "Code lines the tool did not mutate, changed since a33fde98, broken by hand in this round (above): bin/features-index.py:107-109 bin/features-index.py:138-145 bin/features-usage.py:270 bin/features-usage.py:289-292 bin/features-usage.py:310-319 bin/features-usage.py:347-367."
+        - "Code lines the tool did not mutate, unchanged since a33fde98, broken by hand in the first round at 13f04d1a (93 RED, 9 no-behaviour survivors; its gaps closed and re-shown RED in the second round, which also broke the hunks changed by then, among them usage lines 73 and 132). Carried over, not re-run: bin/features-index.py:13-19 bin/features-index.py:56-72 bin/features-index.py:78-79 bin/features-index.py:112-135 bin/features-index.py:149-152 bin/features-index.py:181-183 bin/features-usage.py:29-258 bin/features-usage.py:261-269 bin/features-usage.py:271-288 bin/features-usage.py:293-307 bin/features-usage.py:322-346 bin/features-usage.py:370-371."
+        - "Docstring, comments and imports, no behaviour to break beyond loading: bin/features-usage.py:2-27."
+        - "Records and generated output, no behaviour of the code changes with them: .claude/acceptance/v-next-feature-usage.yaml:1-83 docs/pair-review/v-next-feature-usage.yaml:1-19 docs/proof/v-next-feature-usage.yaml:1-57 docs/next-major-version.md:20 docs/next-major-version.md:268-300 docs/features/README.md:7 docs/features/README.md:13 docs/features/README.md:53 docs/features/README.md:64 docs/features/README.md:72 docs/features/README.md:92 docs/features/usage/2027-01-01.md:1-112."
+        - "Sheet data (measure, measured_in, notes): shape asserted by test_real_sheets; the real command over a copy of the sheets runs clean in this round: docs/features/advisors-panel.md:12-15 docs/features/autonomous-mode.md:12-15 docs/features/bitbucket-review-gate.md:12-15 docs/features/board-truth-gates.md:11-23 docs/features/bounce-reasons.md:11-15 docs/features/bug-fix-flow.md:12-15 docs/features/build-hex-team.md:12-15 docs/features/build-solo-pair.md:12-15 docs/features/build-team.md:12-15 docs/features/cepa-launcher.md:12-15 docs/features/compass-panel.md:12-15 docs/features/completion-audit.md:12-15 docs/features/context-fork.md:12-15 docs/features/decision-debrief.md:12-15 docs/features/design.md:12-15 docs/features/discovery.md:12-15 docs/features/docs-topology.md:12-15 docs/features/doctor.md:12-15 docs/features/dor-and-hotspots.md:12-15 docs/features/e2e-cycle.md:12-15 docs/features/editorial-lint.md:12-15 docs/features/epic-interview.md:12-15 docs/features/evaluation-suite.md:12-15 docs/features/fewer-questions.md:12-15 docs/features/full-build-per-batch.md:12-15 docs/features/green-build-lock.md:12-15 docs/features/handoff.md:12-26 docs/features/harness-feedback.md:12-15 docs/features/harness-telemetry.md:12-37 docs/features/herdr-status.md:12-15 docs/features/house-rules.md:12-15 docs/features/installer.md:12-15 docs/features/investigate.md:12-15 docs/features/jira-backlog-triage.md:12-15 docs/features/jira-card-flow.md:12-15 docs/features/jira-drain.md:12-15 docs/features/jira-write-lock.md:8-24 docs/features/maestro.md:12-15 docs/features/marketing.md:12-15 docs/features/maven-stale-module-guard.md:12-15 docs/features/mechanical-mutation.md:12-15 docs/features/needs-human-decide.md:12-15 docs/features/next-step.md:12-15 docs/features/no-direct-main.md:10-15 docs/features/no-idle-waiting.md:12-15 docs/features/no-lost-background-work.md:12-15 docs/features/plain-report.md:12-15 docs/features/prompt-coverage.md:12-15 docs/features/proof-by-risk.md:12-15 docs/features/proof-gate.md:12-15 docs/features/proof-waivers.md:10-15 docs/features/queue-run.md:12-15 docs/features/queue-with-reasons.md:12-15 docs/features/repeat-loop-budget.md:12-15 docs/features/role-write-lock.md:12-15 docs/features/rules-self-protection.md:11-15 docs/features/run-owner-questions.md:12-15 docs/features/run-review-and-close.md:12-15 docs/features/run-times.md:11-15 docs/features/session-chain.md:12-15 docs/features/session-intent.md:12-15 docs/features/session-modes.md:8-29 docs/features/session-recap.md:12-15 docs/features/session-routine.md:12-15 docs/features/session-worktrees.md:12-15 docs/features/spec-interview.md:12-25 docs/features/token-accounting.md:12-15 docs/features/ui-proof.md:12-15 docs/features/unattended-run.md:12-15 docs/features/usage-cap-wait.md:12-15 docs/features/validation-owed.md:11-15 docs/features/wrap-up.md:12-15."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour line since a33fde98 was broken and turned a case red, except line 357 ('target = out'), which the in-process write-error case executes (u-exc-os2, u-msg-out RED)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "real command under cepa-isolate over temporary sheets and ledger. The three findings of the second round are closed: CR-only sheet -> rc=1 'lone CR line ends', nothing changed, same on rerun; read-only sheet, folder named events-x.jsonl, file named usage -> rc=1, one message, nothing changed, no traceback; 'id: 7' -> rc=1 'differs from the file name'. Also: missing id, CR CR LF, unreadable sheet, unreadable ledger file, read-only features folder -> clean refusal, nothing changed; name: 7, CRLF, lone CR in body, U+2028 in a comment -> rc=0 and rerun changes nothing. Dangling 'usage' symlink: rc=1 with one line that says files may already be written (none was); harmless. Over a copy of the 72 real sheets with the real ledger: dry run writes nothing, run rc=0, only the table differs (new counts), rerun changes nothing."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The three findings of the second round are closed and shown by the real command; the changed lines are load-bearing; 9 breaks survive and none corresponds to a defect in the shipped code or to something the repository owner meets in use. Not run: full suite (supervisor). features-index.py --check still fails only on the known evaluation-suite.md / tests/eval/results/ item."

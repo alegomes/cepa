@@ -17,7 +17,7 @@
 11. Only decisions that are irreversible, costly or a matter of preference become questions. `~/.claude/CLAUDE.md` was corrected the same day.
 12. **The feature inventory is written (2026-12-30):** 72 sheets in `docs/features/`, indexed in `docs/features/README.md` by `bin/features-index.py`. Proposed destination: 54 keep, 10 cut, 8 later. **The owner approved the ten cuts on 2026-12-30:** `maestro` (already decided), `autonomous-mode`, `session-routine`, `context-fork`, `decision-debrief`, `editorial-lint`, `prompt-coverage`, `dor-and-hotspots`, `jira-drain` and `repeat-loop-budget`. Each had no measured use in the 30 days to 2026-12-30. A repository tag taken before the deletion is the way back.
 13. **Parallel work belongs to the conductor (2026-12-30).** The idea behind `maestro` holds: independent items can run at the same time, and none of the 49 client runs in the 30 days to 2026-12-30 had to wait for the 5-hour usage cap, so there is room for it. The plugin is still deleted. Running independent items in parallel is part of the conductor's scope (phase 5): between queues or repositories, and between the proof of one item and the build of the next. Items of one queue depend on each other and stay in order.
-14. **A command recomputes use and benefit per feature (2026-12-30).** It is part of the measurement bench. Each sheet in `docs/features/` declares how to measure (which event counts as use, which as benefit), the command writes a dated table, and the sheet points to it. Numbers typed into a sheet by hand go stale within weeks.
+14. **A command recomputes use and benefit per feature (2026-12-30).** It is part of the measurement bench. Each sheet in `docs/features/` declares how to measure (which event counts as use, which as benefit), the command writes a dated table, and the sheet points to it. Numbers typed into a sheet by hand go stale within weeks. **Built on 2027-01-01:** `bin/features-usage.py` (section 5.4).
 15. **The scope is closed and phase 1 has a queue (2026-12-30).** The owner confirmed the 15 destinations that were still proposals: 13 keep, 2 later (`e2e-cycle` and `investigate`). Phase 1 of section 5.3 is the queue `proxima-versao-fase-1`, 18 items. The items still open in the running queues stay in those queues.
 
 **What this is.** Since August, Cepa was reviewed or redesigned in four separate rounds. Each left its own document, and some later decisions cancel earlier ones. This document puts the four together, says what still holds, checks what was built, and proposes a scope for the next major version.
@@ -53,7 +53,7 @@ These points survived every round that touched them, so I treat them as settled.
 | Subject | Earlier position | Later position | What holds today |
 |---|---|---|---|
 | Order of work | October: scorecard, Epic, conductor, then pruning | December: prune first, conductor has no date | Prune first, and the conductor is in this version (2026-12-29). |
-| `maestro`, the plugin that runs several sessions in parallel | October: reuse its parts in the conductor, retire it later | December: delete it, a repository tag is the way back | December. Not deleted yet. |
+| `maestro`, the plugin that runs several sessions in parallel | October: reuse its parts in the conductor, retire it later | December: delete it, a repository tag is the way back | December. Deleted on 2026-12-30, the tag is `before-maestro-removal`. |
 | The team of leads and workers in `build-hex` | August: merge or drop some roles | December: measure the whole team against a short one before touching it | December. No role was merged. |
 | New features in `cepa run`, the command that works through a queue unattended | October: grow it into the conductor | December: fixes only, until the first measurement exists | The conductor is in, as a separate program. `cepa run` itself still takes only fixes. In practice it keeps growing (section 4). |
 | Plugin versions | November: each plugin keeps its own version | 2026-12-29: one milestone for the whole of Cepa | Both. The milestone has one name and each plugin keeps its number. |
@@ -80,10 +80,11 @@ Checked on 2026-12-29 in the repository, unless the row says otherwise.
 | 3 | New names for commands, flags and variables (10 of 15 items) | On `main` |
 | 3 | New names for the 12 plugins and their folders (5 of 15 items) | Built on `session/reforma-de-nomes`, not on `main`. The queue on `main` already says done. |
 | 3 | A command that repeats the naming review | Specified, not built |
-| 4 | Delete `maestro` | Pending |
+| 4 | Delete `maestro` | Done on 2026-12-30, tag `before-maestro-removal` |
 | 4 | Review the questions `cepa run` asks the owner (3,385 lines on 2026-12-24) | Pending |
 | 4 | Measurement bench: 30 delivered items rebuilt with `build-hex`, with `build-solo` and with no Cepa | Specified, not built |
-| 4 | Correct the README sentence on the 51 refused proofs, and keep the file the hook refuses | Pending |
+| 4 | Correct the README sentence on the 51 refused proofs | Pending |
+| 4 | Keep the file the hook refuses | Done on 2026-12-31 |
 
 **The code kept growing while the plan said shrink.**
 
@@ -115,7 +116,7 @@ It has two large additions: working on more than one harness, starting with Pi, 
 | 8 | **Measure** | A table comparing `build-hex`, `build-solo` and no Cepa on the same 30 items | It decides the future of the team of leads and workers |
 | 9 | **Codex** | The same shared tests pass on a third harness | By then the separation has been tested by a harness that is very different from Claude Code |
 
-Two small corrections can enter at any time: the README sentence, and keeping the file the hook refuses. The second should come before block 8, because the proof gate is the judge there.
+One small correction can enter at any time: the README sentence. A second one, keeping the file the hook refuses, was done on 2026-12-31, before block 8, where the proof gate is the judge.
 
 ### 5.1 Working with Claude Code, Codex and Pi
 
@@ -226,7 +227,7 @@ The owner asked for a last check against the goals (leaner, more objective, effi
 2. **The version ends when Pi and the conductor work.** Codex becomes the next minor version. The shared tests are written for three drivers from the start, so Codex stays cheap.
 3. **Standards before generators.** Skills and commands are written once as strict `SKILL.md`, which Claude Code, Pi and Codex all read. Instructions go in `AGENTS.md`. Cepa's own format exists only for roles and rules, where no standard exists.
 4. **One entry point for the gates.** A driver makes one call per event, and the core runs every check inside it. Today a shell command starts 20 Python processes (0.68 s in sequence).
-5. **A growth lock during the migration** (approved on 2026-12-29). A test holds a line ceiling for `cepa run` plus `cepa queue`. Something new enters only if something of the same size leaves, and each time the total falls the ceiling falls with it. The 44 items already open in queues on 2026-12-29 (32 without the held `test-selection-by-impact`) may still enter: the ceiling is raised once per item, by the size that item adds, and no new item gets that exception.
+5. **A growth lock during the migration** (approved on 2026-12-29). A test holds a line ceiling for `cepa run` plus `cepa queue`. Something new enters only if something of the same size leaves, and each time the total falls the ceiling falls with it. The 44 items already open in queues on 2026-12-29 (32 without the held `test-selection-by-impact`) may still enter: the ceiling is raised once per item, by the size that item adds, and no new item gets that exception. The lock is `tests/test_line_ceiling.py`, which holds the ceiling, the ledger of changes and the list of items that may raise it.
 6. **The attention target is reset.** 20% of sessions by February 2027 does not fit a migration. A new target is set when the scope is approved.
 
 **Order, if approved** (replaces the table at the top of section 5):
@@ -256,7 +257,7 @@ name: Proof gate
 promise: A change only counts as done after someone tried to break it and a test noticed.
 pain: The agent says "done" and the tests pass, but no test would fail if the change were wrong.
 group: verification          # verification | unattended run | queue | session | integrations | teams
-state: works                 # works | partial | frozen
+state: works                 # works | partial | frozen | removed
 evidence: 224 of 656 client items were sent back at least once (34%)
 evidence_source: docs/strategy-is-cepa-worth-it.md
 use_30d: 913 calls to proof-reviewer in the WeGo repositories (2026-12-29)
@@ -264,6 +265,10 @@ where_seen: verdict PROVEN / UNPROVEN in docs/proof/<item>.yaml
 pieces: [build-hex/agents/proof-reviewer.md, build-hex/hooks/proof-verdict-guard.py]
 harness_needs: [independent reviewer, refuse a write]
 next_version: keep           # keep | cut | later
+measure:
+  use: {source: telemetry, event: proof_verdict}
+  benefit: {source: telemetry, event: proof_verdict, where: {verdict: [unproven]}}
+measured_in: docs/features/usage/2027-01-01.md
 ---
 ## How it works
 Three steps, in plain words.
@@ -273,7 +278,26 @@ The incident that created it, with date and numbers.
 One sentence a reader outside the project would stop for.
 ```
 
+A sheet with `state: removed` is kept as history of a deleted feature. The paths in its `pieces` are not checked against the tree, and its note names the git tag that holds them.
+
 "Why it exists" is the richest field for content, and much of it is already written: many hooks open with the measured incident that created them.
+
+**How use and benefit are measured.** `bin/features-usage.py [--days 30] [--until YYYY-MM-DD]` reads the `measure` key of every sheet, writes the table `docs/features/usage/<until>.md` and points each sheet's `measured_in` line at the newest table. Run `bin/features-index.py` afterwards, which links that table from the index. It reads local files only, so it costs no model quota. `--dry-run` prints the table and writes nothing.
+
+`use_30d`, `use_source` and `evidence` stay as the dated hand reading made when the sheet was written. The current number is in the table.
+
+`measure` is required and has two sides, `use` (the feature did its work or was invoked) and `benefit` (it caught, avoided or produced something). Each side is either `{not_measured: "<reason>"}`, used when nothing records it, or:
+
+| Key | Meaning |
+|---|---|
+| `source` | `telemetry` (`~/.claude/cepa-telemetry/events-*.jsonl`, or `CEPA_TELEMETRY_DIR`) or `runs` (`.claude/queues/*/until/*.jsonl` of the directories under `--runs-root`, default `~/coding/wego`) |
+| `event` | an event name, or a list of names |
+| `where` | optional, field to value, list of values or `{min: N}` (a number at least N, booleans excluded); all fields must match (a list field matches when any element does) |
+| `distinct` | optional, counts distinct values of this field per repository instead of events |
+| `agent` | in place of `event`, telemetry only: counts distinct sessions in which one of these agents spent tokens |
+| `note` | optional, one line of at most 120 characters, appended to the "Counted as" cell to say what the number includes or leaves out. It does not make two sides different |
+
+Only repositories whose name starts with `wego-` are counted, because Cepa's own tests write into the same ledger. The window is the N calendar days ending on `--until`, both ends included (telemetry in UTC, run records in local time). The table shows `0` when the event kind exists and none matched, `not measured` with the reason, and `NEVER RECORDED` when no record of any month has the declared kind, or a field that `where` or `distinct` needs, which usually means a typo or an emitter that never fired. `recorded since` marks a count that covers only part of the window: the date is the first day of the kind or, with `where` or `distinct`, the first day a record of it carried those fields. A missing or empty ledger is an error, and so are run records with none of a `wego-` directory in the window; nothing is written. The script reuses the check of `bin/features-index.py`, so both accept the same `measure`.
 
 **How to fill it:** three features first, to test the format, then the rest by group. The inventory is written in English, like the other documents, and the content made from it in Portuguese.
 

@@ -13,8 +13,8 @@ for the order, pulls the `why` from wherever it is already written) and hands th
 finished list to this script, which validates, resolves the right root, refuses
 collisions and writes.
 
-It only knows `mode: single-track`. Waves are another document, with another
-author (`/maestro:program-plan`) and another consumer (`/maestro:run`).
+It only knows `mode: single-track`. Waves are another document: a plan of the
+maestro plugin, removed on 2026-12-30 (tag before-maestro-removal).
 
 Subcommands:
 
@@ -49,9 +49,7 @@ Subcommands:
       Spec: docs/spec/filas-fechadas-saem-da-vista.md (CS-1, CS-2, CS-3, CS-6).
 
   cepa-queue check-name <nome> [--repo DIR]
-      Is the program name free for a QUEUE? Mirror of
-      `maestro-programs --check-name`, which asks the same question from the
-      other side.
+      Is the program name free for a QUEUE?
       Exit 0 = free (or already a queue, and rewriting is the normal replanning
       flow); 3 = collision with a WAVES plan — writing the queue there erases
       the waves without a word.
@@ -91,24 +89,6 @@ Subcommands:
       the document. Refuses a READY card without `why`, an OBSOLETE card without
       a reason, and a card still parked in `needs-decision` (unfinished grid).
       Exit 2 = refused, with the reason.
-
-  cepa-queue promote <nome> [--repo DIR] [--json] [--when AAAA-MM-DD]
-      The demands the queue hands to `/maestro:program-plan --from-plan` —
-      the queue → waves promotion, which until now was manual for lack of a
-      path. Writes nothing, decides neither surface nor acceptance (that is the
-      program-plan conversation) and does not touch the queue. Says three
-      things only the queue knows: which items can become a slice, which
-      CANNOT and why, and what wave floor `blocked_by` imposes on each one — an
-      item that depends on another in the same promotion cannot fork in the
-      same wave as it.
-      Only `pending` becomes a demand: `in_progress` is reserved by another
-      session (forking on top duplicates the work), `blocked` left a previous
-      run stuck on an outside condition nobody touched, and `done`/`dropped`
-      already left the queue. An open `human_pending` does not vanish: it
-      becomes `human_gate: "open: <rota>"` in the slice, which is what cepa-dor
-      fails until someone decides. Exit 3 = the plan is a waves plan (nothing
-      to promote); 4 = D7 floor (< 4 demands) — below it the fork loses to
-      /common:queue-run, which executes the same queue with no worktree at all.
 
   cepa-queue batch <nome> [--max N] [--repo DIR] [--json]
       The items `/common:queue-run` can execute NOW, in queue order, and the
@@ -582,7 +562,7 @@ def reservation_of(it, root=None):
 def main_root(repo):
     """The main clone, even when called from inside a linked worktree.
 
-    Same resolution as /common:next, /maestro:run and maestro-programs: the
+    Same resolution as /common:next: the
     parent of `git rev-parse --git-common-dir` without the trailing `/.git`.
     Writing against the current directory is the "layer 0" defect — in a repo
     whose .gitignore covers `.claude/`, the plan becomes invisible to git and
@@ -794,9 +774,10 @@ def validate_plan(plan):
         # that is not a queue sends the owner to fix the wrong thing — they
         # would read "the queue has no items" about a perfectly valid waves plan
         # and go tamper with it.
+        note = (f"; é um {qp.REMOVED_WAVES}" if mode_of(plan) == "parallel-waves"
+                else "")
         return [f"`mode` é {mode_of(plan)!r}, não '{MODE}' — este script só "
-                "escreve e valida fila; ondas são do /maestro:program-plan, e "
-                "quem as executa é o /maestro:run"]
+                f"escreve e valida fila{note}"]
     if plan.get("schema_version") == 1 and plan.get("mode") == MODE:
         gaps.append("um plano v1 não pode declarar 'single-track': o modo não "
                       "existia lá. Suba `schema_version` para 2")
@@ -2113,9 +2094,8 @@ def cmd_queue(root, name, max_items, as_json, block=None):
         print(error, file=sys.stderr)
         return 2
     if mode_of(plan) != MODE:
-        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}' — ondas do "
-              "/maestro:program-plan, que quem executa é o /maestro:run. Este "
-              "lote só sabe fila.", file=sys.stderr)
+        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}', um "
+              f"{qp.REMOVED_WAVES}. Este lote só sabe fila.", file=sys.stderr)
         return 3
     gaps = validate_plan(plan)
     if gaps:
@@ -2613,8 +2593,8 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
         print(error, file=sys.stderr)
         return 2
     if mode_of(plan) != MODE:
-        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}' — ondas do "
-              "/maestro:program-plan, não uma fila", file=sys.stderr)
+        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}', não uma fila: "
+              f"{qp.REMOVED_WAVES}", file=sys.stderr)
         return 3
 
     items = plan.get("items") or []
@@ -3425,8 +3405,8 @@ def cmd_show(root, name, as_json, item_id=None):
         print(error, file=sys.stderr)
         return 2
     if mode_of(plan) != MODE:
-        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}' — ondas do "
-              "/maestro:program-plan, não uma fila", file=sys.stderr)
+        print(f"COLISÃO: {target} é um plano '{mode_of(plan)}', não uma fila: "
+              f"{qp.REMOVED_WAVES}", file=sys.stderr)
         return 3
     items = plan.get("items") or []
     demonstrates = _read_demonstrates(plan)
@@ -3448,27 +3428,6 @@ def cmd_show(root, name, as_json, item_id=None):
     print(f"  {len(items)} itens · a situação de cada um: cepa queue status {name}"
           f" · um deles em detalhe: cepa queue show {name} <id>")
     return 0
-
-
-# ── promotion: the demands the queue hands to /maestro:program-plan ──────────
-
-# Maestro's D7 floor (common/plan-schema.yaml, "Piso de uso"): below 4 demands
-# the cost of forking a worktree, bringing up the gatekeeper and landing a
-# merge train loses to executing the same queue in series. The floor is checked
-# HERE, and not in the command's prose, because command prose erodes without any
-# test turning red — the lesson the completeness auditor left on steps 1 and 2.
-DEMAND_FLOOR = 4
-
-# Why an item does not become a slice. Each reason is a different loss if the
-# promoter stays quiet about it.
-OUT_OF_PROMOTION = {
-    "done": "já fechou — a fila guarda a evidência, não há trabalho a forkar",
-    "dropped": "descartado da fila; o `why` fica no documento, o trabalho não",
-    "in_progress": ("reservado por outra sessão (`cepa queue start`) — forkar "
-                    "uma onda por cima duplica o trabalho de quem está nele"),
-    "blocked": ("saiu `blocked` de um run anterior, numa condição de fora que "
-                "ninguém mexeu desde então; forkar mede o mesmo travamento"),
-}
 
 
 # ── "where are we" of the Epics, derived (read-only) ─────────────────────────
@@ -3724,211 +3683,6 @@ def cmd_epics(root, as_json, brief):
             print(epic_brief(e))
     elif reports:
         print("\n\n".join(epic_text(e) for e in reports))
-    return 0
-
-
-def _human_gate(it):
-    """An open `human_pending` becomes an OPEN gate in the slice, not silence.
-
-    The field exists so the debt to the human does not vanish. An item promoted
-    with the route open and no gate would fork a child to build on top of
-    something nobody validated — and `cepa-dor` (intake) is precisely what
-    refuses `open:`, so declaring it is what makes the mechanical gate see it.
-    """
-    route = it.get("human_pending")
-    if isinstance(route, str) and route.strip():
-        return "open: " + " ".join(route.split())
-    return "none"
-
-
-def queue_demands(items):
-    """(demands, excluded, warnings) — who can become a slice, who cannot, and why.
-
-    Queue ORDER is preserved: this function never reorders. What it adds is
-    `onda_minima`, the wave floor that `blocked_by` imposes — two items of the
-    same promotion where one depends on the other CANNOT fork together, and
-    grouping by disjoint surface without looking at the dependency is the error
-    the waves plan pays for with a whole wave redone.
-
-    A `done` blocker does not count (already closed). A `dropped` blocker also
-    leaves the field, but WARNED: without that the item would stay stuck forever
-    on something nobody will close. A blocker that stays open and outside the
-    promotion (reserved, stuck, or an id that does not exist in the queue) takes
-    the item out too — and in cascade, because whoever depended on it also
-    loses footing.
-    """
-    warnings = []
-    candidates, excluded = [], []
-    by_id = {}
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        ident = str(it.get("id"))
-        by_id[ident] = it
-        st = status_of(it)
-        if st == "pending":
-            candidates.append(it)
-        else:
-            excluded.append({"id": ident, "status": st,
-                         "motivo": OUT_OF_PROMOTION.get(st, f"status {st!r}")})
-
-    closed = {i for i, it in by_id.items() if status_of(it) == "done"}
-    dropped_ids = {i for i, it in by_id.items() if status_of(it) == "dropped"}
-
-    # Cascade: removing a candidate may remove whoever depended on it. Repeats
-    # until the set stops changing — the queue has no cycle (`validate` refuses
-    # it), so this terminates.
-    alive = {str(it.get("id")) for it in candidates}
-    deps = {}
-    while True:
-        changed = False
-        for it in candidates:
-            ident = str(it.get("id"))
-            if ident not in alive:
-                continue
-            mine = []
-            for b in (it.get("blocked_by") or []):
-                b = str(b)
-                if b in closed:
-                    continue
-                if b in dropped_ids:
-                    # The cascade runs the list more than once; the warning is
-                    # about the PAIR (item, blocker), not about the pass.
-                    warning = (f"{ident} depende de {b}, que está `dropped` na "
-                             "fila — a dependência saiu do campo; se ela ainda "
-                             "valer, o item não é candidato a onda")
-                    if warning not in warnings:
-                        warnings.append(warning)
-                    continue
-                if b in alive:
-                    mine.append(b)
-                    continue
-                st = status_of(by_id[b]) if b in by_id else "inexistente"
-                excluded.append({"id": ident, "status": "pending",
-                             "motivo": f"depende de {b} ({st}), que não entra "
-                                       "nesta promoção — a onda forkaria sobre "
-                                       "um pé que ninguém vai fechar"})
-                alive.discard(ident)
-                changed = True
-                break
-            else:
-                deps[ident] = mine
-        if not changed:
-            break
-
-    ordered = [it for it in candidates if str(it.get("id")) in alive]
-
-    # `onda_minima` by fixed point: 1 for whoever depends on no one in the
-    # promotion, 1 + the largest floor of the blockers for the rest. Fixed point,
-    # and not a single pass, because `blocked_by` may point to an item that comes
-    # AFTER in the queue (the order is of execution, not topological).
-    floor = {str(it.get("id")): 1 for it in ordered}
-    for _ in range(len(ordered) + 1):
-        stable = True
-        for ident, mine in deps.items():
-            if ident not in floor:
-                continue
-            target = max([1] + [floor[b] + 1 for b in mine if b in floor])
-            if target != floor[ident]:
-                floor[ident] = target
-                stable = False
-        if stable:
-            break
-
-    demands = []
-    for it in ordered:
-        ident = str(it.get("id"))
-        demands.append({
-            "id": ident,
-            "title": it.get("title"),
-            "why": it.get("why"),
-            "depends_on": deps.get(ident, []),
-            "onda_minima": floor[ident],
-            "human_gate": _human_gate(it),
-        })
-    return demands, excluded, warnings
-
-
-def queue_source(plan, name, target, promoted, total, when):
-    """The `source:` line of the waves plan — trace back to the queue.
-
-    Without it the waves plan is born orphaned: nobody can say, months later,
-    which queue that slice came from nor what state it was in. Each slice's
-    `demanda` is the item's `id`, and this line is the other end of the thread.
-    """
-    text = (f"fila single-track '{name}' ({target}) — {promoted} de {total} "
-             f"itens promovidos a slice por /maestro:program-plan --from-plan")
-    if when:
-        text += f", em {when}"
-    origin = plan.get("source")
-    if origin:
-        text += f" · a fila veio de: {origin}"
-    return text
-
-
-def cmd_promote(root, name, as_json, when):
-    target = queue_path(root, name)
-    if not target.is_file():
-        print(f"{target} não existe — não há fila para promover. Quem escreve é "
-              "o /common:queue.", file=sys.stderr)
-        return 2
-    plan, error = read_plan(target)
-    if error:
-        print(error, file=sys.stderr)
-        return 2
-    if mode_of(plan) != MODE:
-        print(f"{target} já é um plano '{mode_of(plan)}' — ondas não se promovem "
-              "a ondas. Quem executa esse documento é o /maestro:run.",
-              file=sys.stderr)
-        return 3
-    gaps = validate_plan(plan)
-    if gaps:
-        print(f"{target}: {len(gaps)} lacuna(s) — não dá para promover uma fila "
-              "inválida", file=sys.stderr)
-        for f in gaps:
-            print(f"  - {f}", file=sys.stderr)
-        return 2
-
-    items = plan.get("items") or []
-    demands, excluded, warnings = queue_demands(items)
-    waves = max([d["onda_minima"] for d in demands], default=0)
-    floor_ok = len(demands) >= DEMAND_FLOOR
-    output = {
-        "program": qp.queue_name_of(plan, name),
-        "queue": qp.queue_name_of(plan, name),
-        "path": str(target),
-        "source": queue_source(plan, name, target, len(demands), len(items), when),
-        "demands": demands,
-        "excluded": excluded,
-        "warnings": warnings,
-        "floor": {"minimo": DEMAND_FLOOR, "demandas": len(demands),
-                  "atingido": floor_ok},
-        "ondas_minimas": waves,
-    }
-    if as_json:
-        print(json.dumps(output, ensure_ascii=False, indent=2))
-    else:
-        print(f"fila {output['queue']} · {target}")
-        for d in demands:
-            dep = f" (depois de {', '.join(d['depends_on'])})" if d["depends_on"] else ""
-            print(f"  onda ≥{d['onda_minima']}  {d['id']} — {d['title']}{dep}")
-            if d["human_gate"] != "none":
-                print(f"     gate humano ABERTO: {d['human_gate'][6:]}")
-        for f in excluded:
-            print(f"  fora: {f['id']} ({f['status']}) — {f['motivo']}")
-        for a in warnings:
-            print(f"  aviso: {a}")
-        print(f"  {len(demands)} demanda(s) · piso D7 = {DEMAND_FLOOR} · "
-              f"{waves} onda(s) no mínimo pela dependência")
-
-    if not floor_ok:
-        detail = ("a fila não tem nenhum item `pending` para promover"
-                   if not demands else
-                   f"só {len(demands)} demanda(s) — o piso D7 é {DEMAND_FLOOR}")
-        print(f"PISO NÃO ATINGIDO: {detail}. Abaixo dele o fork perde para "
-              "executar a mesma fila em série: /common:queue-run "
-              f"{name}.", file=sys.stderr)
-        return 4
     return 0
 
 
@@ -7204,8 +6958,8 @@ def cmd_reconcile(root, name, filename, config, apply_changes, as_json):
         print(error, file=sys.stderr)
         return 2
     if mode_of(plan) != MODE:
-        print(f"{target} é um plano '{mode_of(plan)}', não uma fila — ondas se "
-              "reconciliam pelo /maestro:resume", file=sys.stderr)
+        print(f"{target} é um plano '{mode_of(plan)}', não uma fila: "
+              f"{qp.REMOVED_WAVES}", file=sys.stderr)
         return 3
     board, missing_keys, error = read_board(filename)
     if error:
@@ -7518,9 +7272,9 @@ def cmd_check_name(root, name):
               f"reescrever é o fluxo normal de repriorizar '{name}'; o que veio "
               f"da execução (status, human_pending) é preservado")
         return 0
-    print(f"COLISÃO: {target} é um plano '{mode}' — as ondas do "
-          f"/maestro:program-plan. Gravar a fila aqui apaga as ondas e o "
-          f"aceite de cada slice. Escolha outro nome de programa.",
+    print(f"COLISÃO: {target} é um plano '{mode}', um {qp.REMOVED_WAVES}. "
+          f"Gravar a fila aqui apaga as ondas e o aceite de cada slice. "
+          f"Escolha outro nome de programa.",
           file=sys.stderr)
     return 3
 
@@ -8034,8 +7788,8 @@ def cmd_write(root, a):
                   file=sys.stderr)
             return 3
         if mode_of(plan) != MODE:
-            print(f"COLISÃO: {target} é um plano '{mode_of(plan)}' — as ondas do "
-                  f"/maestro:program-plan. Gravar a fila aqui apaga as ondas e "
+            print(f"COLISÃO: {target} é um plano '{mode_of(plan)}', um "
+                  f"{qp.REMOVED_WAVES}. Gravar a fila aqui apaga as ondas e "
                   f"o aceite de cada slice. Escolha outro nome de programa.",
                   file=sys.stderr)
             return 3
@@ -8240,7 +7994,7 @@ def cmd_write(root, a):
 #
 # Owner's decision (2026-10-20): the single-track queue is now called `queue`,
 # as in docs/how-it-fits.md. During the transition every consumer reads both
-# layouts (`_queuepath`); this subcommand moves the existing queues. The maestro
+# layouts (`_queuepath`); this subcommand moves the existing queues. A
 # waves plan is NOT a queue and stays where it is.
 
 def _tracked(root, rel):
@@ -8311,8 +8065,8 @@ def migrate_one(root, name, dry_run):
     if error:
         return "recusada", f"{name}: {error} — nada foi movido"
     if mode_of(plan) != MODE:
-        return "pulada", (f"{name}: é um plano '{mode_of(plan)}' (ondas do "
-                          "maestro), não uma fila — fica em .claude/programs")
+        return "pulada", (f"{name}: é um plano '{mode_of(plan)}', não uma fila "
+                          f"({qp.REMOVED_WAVES}) — fica em .claude/programs")
     if new_dir.exists():
         return "recusada", (f"{name}: o destino {new_dir} já existe — nada foi "
                             "movido; resolva à mão qual dos dois vale")
@@ -9521,7 +9275,7 @@ def main(argv=None):
     commit_help = ("commits the queue (only it) in the same step; without it "
                    "the output says a commit is missing")
     not_git = "--repo is not a git repository"
-    waves = "the name holds a waves plan (/maestro:program-plan), not a queue"
+    waves = "the name holds a waves plan (of the removed maestro plugin), not a queue"
     no_queue = "the queue does not exist or cannot be read"
 
     ap = _clihelp.Parser(
@@ -9535,8 +9289,8 @@ def main(argv=None):
             "/common:next and /common:queue-status read.\n"
             "\n"
             "It knows only `mode: single-track`. A wave plan is another document,\n"
-            "with another author (/maestro:program-plan) and another reader\n"
-            "(/maestro:run)."),
+            "of the maestro plugin removed on 2026-12-30: nothing runs it any more\n"
+            "(way back: tag before-maestro-removal)."),
         # Two blocks (docs/spec/reforma-de-nomes-dos-comandos.md, CS-8): what the
         # owner types, then what the slash commands and `cepa run` call.
         groups=[
@@ -9544,7 +9298,7 @@ def main(argv=None):
             ("used by the commands", [
                 "batch", "start", "proof-level", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "split", "propose", "verdict", "decisions", "reword-route", "annotate",
-                "promote", "order", "reconcile", "landed", "divergence", "migrate",
+                "order", "reconcile", "landed", "divergence", "migrate",
                 "archive", "check-name", "validate", "resolve-conflict"]),
         ],
         examples=[
@@ -9597,8 +9351,7 @@ def main(argv=None):
         "check-name",
         help="tells whether a name is free for a queue",
         description=(
-            "Mirror of `maestro-programs --check-name`, which asks the same question\n"
-            "from the other side. A name that is already a queue counts as free:\n"
+            "A name that is already a queue counts as free:\n"
             "rewriting it is the normal replanning flow. A name that holds a WAVES\n"
             "plan collides, because writing the queue there erases the waves\n"
             "without a word."),
@@ -10003,31 +9756,6 @@ def main(argv=None):
     vd.add_argument("--text", default=None,
                     help="the decision's new text (required for refined)")
     vd.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
-
-    pr = sub.add_parser(
-        "promote", help="lists the demands the queue hands to /maestro:program-plan --from-plan",
-        description=(
-            "The queue → waves promotion. Writes nothing, decides neither surface\n"
-            "nor acceptance (that is the program-plan conversation) and does not\n"
-            "touch the queue. Says what only the queue knows: which items can become\n"
-            "a slice, which CANNOT and why, and the wave floor `blocked_by` imposes.\n"
-            "Only `pending` becomes a demand: `in_progress` is reserved by another\n"
-            "session, `blocked` is stuck on an outside condition, `done`/`dropped`\n"
-            "already left. An open `human_pending` becomes `human_gate: \"open:\n"
-            "<route>\"` in the slice, which cepa dor fails until someone decides.\n"
-            "Below 4 demands the fork loses to /common:queue-run."),
-        examples=[("cepa queue promote wego", "what can become a slice, and why not"),
-                  ("cepa queue promote wego --json --when 2026-11-05",
-                   "for program-plan, with the date to record")],
-        exit_codes=[(0, "demands listed"),
-                    (2, f"invalid usage, {not_git}, {no_queue}, invalid queue"),
-                    (3, "the plan is a waves plan (nothing to promote)"),
-                    (4, "fewer than 4 demands: run /common:queue-run instead")])
-    pr.add_argument("name", metavar="name", help="queue name")
-    pr.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
-    pr.add_argument("--json", action="store_true", dest="as_json", help=json_help)
-    pr.add_argument("--when", "--quando", dest="when", metavar="DATE",
-                    help="date to record on the wave plan's `source` line (YYYY-MM-DD)")
 
     st = sub.add_parser(
         "start", help="reserves a queue item and signs the reservation with the owning session",
@@ -10806,8 +10534,6 @@ def main(argv=None):
             print("cepa queue: queue is now batch (run: cepa queue batch ...)",
                   file=sys.stderr)
         return cmd_queue(root, a.name, a.max_items, a.as_json, a.block)
-    if a.cmd == "promote":
-        return cmd_promote(root, a.name, a.as_json, a.when)
     if a.cmd in ("landed", "aterrissados"):
         return cmd_landed(root, a.board, a.config, a.into, a.as_json)
     if a.cmd == "reconcile":

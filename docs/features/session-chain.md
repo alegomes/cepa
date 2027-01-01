@@ -9,6 +9,10 @@ evidence: None. Nothing measures how many openings by hand it saved
 evidence_source: none
 use_30d: not measured. Lower bound from the worktree name the chain gives when it has no better one (chain-<date>), 3 such branches in WeGo repositories and 5 in cepa. A chained session that opens in the main copy of the repository leaves no mark
 use_source: session_start events with a branch named session/chain-* in ~/.claude/cepa-telemetry. A count would need one event written by session-chain.py each time it opens a session
+measure:
+  use: {not_measured: "opening a chained session records no event of its own"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: after typing the exit of a session started with the cepa launcher, a new Claude session starts in the same terminal with the brief as its first message
 pieces:
   - common/hooks/session-chain.py

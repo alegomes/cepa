@@ -58,14 +58,6 @@ brings all of that forward to a moment when fixing is cheap.
    the script stays quiet — it does not guess which one the owner wants to see.
    It is a report, never a fix: no `--fix` touches it.
 
-   The `maestro` area (when it shows up) is a Maestro wave that finished and
-   nobody landed: a `DONE` slice in `wave-state.yaml` that is not `LANDED`. The
-   merge train only runs while the `/maestro:run` session is alive; when it dies
-   first, the ready branches sit idle with nothing on disk saying they are
-   waiting (wave 1 of WEGO-paralelo, 2026-08-24). The route is
-   `/maestro:resume <programa>`, which goes straight to the merge train. Also
-   report only.
-
    The `decisoes` area (when it shows up) counts the decisions of the
    "Decided without asking" section that have no verdict yet (`· mantida em`,
    `· vetada em`, `· refinada em`), in the specs of `docs/spec/` and the Epics

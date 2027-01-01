@@ -9,6 +9,10 @@ evidence: None measured. What is known is that the last install on this machine 
 evidence_source: ~/.claude/ops/last-install.json
 use_30d: not measured
 use_source: Only the most recent install is kept (~/.claude/ops/last-install.json, overwritten each time). It would need one line appended per install or rollback
+measure:
+  use: {not_measured: "only the last install is kept, and it is not in the ledger"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the list of steps in the terminal ending with the rollback point, the record in ~/.claude/ops/last-install.json, and the doctor's warning when the last install did not finish
 pieces:
   - bin/install.sh

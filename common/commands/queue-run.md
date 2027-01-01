@@ -27,10 +27,10 @@ run it in batch was one that ignored that order. This command closes the loop �
 write (`/common:queue`) → point (`/common:next`) → run (here) — with no tracker
 at all in the path.
 
-**This does not run waves.** `mode: parallel-waves` is another document, with
-another author (`/maestro:program-plan`) and another runner (`/maestro:run`),
-which forks worktrees in parallel. This command **refuses** a waves plan instead
-of trying to linearize it.
+**This does not run waves.** `mode: parallel-waves` is another document: a
+waves plan of the maestro plugin, removed on 2026-12-30 (way back: tag
+`before-maestro-removal`). This command **refuses** a waves plan instead of
+trying to linearize it.
 
 ## Variables
 
@@ -198,8 +198,9 @@ What comes back: `batch` (the items runnable now, in queue order, each with the
 `why` that put it in that position), `stop` (why the batch ends where it ends),
 `warnings` and `totals`.
 
-Exit 3 is a **waves plan**: stop and say that the runner for that document is
-`/maestro:run`. Exit 2 with no queue: say there is no queue and that the writer
+Exit 3 is a **waves plan**: stop and say that it is a plan of the removed
+maestro plugin and nothing runs it any more (way back: tag
+`before-maestro-removal`). Exit 2 with no queue: say there is no queue and that the writer
 is `/common:queue <nome>` — do not invent an order, and do not fall back to
 `/board-flow:drain` as a substitute, because it would run the board's order.
 
@@ -741,7 +742,7 @@ A single report, in the `plain-report` format, written in Brazilian Portuguese
   STATE; the position remains the one `/common:queue` recorded. Taking the order
   from the board rank is `/board-flow:drain`, and it is what this command exists
   to replace.
-- **Refuses a `parallel-waves` plan** — waves are run by `/maestro:run`.
+- **Refuses a `parallel-waves` plan**: the plugin that ran waves was removed.
 - **Does not write the queue.** An item missing from the queue belongs to
   `/common:queue`; inventing a position and a `why` here would forge exactly the
   decision the document keeps.

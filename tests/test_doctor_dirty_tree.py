@@ -114,7 +114,7 @@ def test_dirty_without_pending_queue_is_SILENT():
 
 
 def test_waves_plan_does_not_count_as_queue():
-    """`mode: waves` belongs to /maestro:run, which does not go through cepa-until."""
+    """`mode: waves` is a waves plan, which does not go through cepa-until."""
     with tempfile.TemporaryDirectory() as tmp:
         root = build(tmp, mode="waves")
         make_dirty(root)

@@ -1,0 +1,83 @@
+schema_version: 1
+key: v-next-feature-usage
+card: v-next-feature-usage
+status: complete
+diff: 11d25641..bd63bbda
+audited_at: 2027-01-01T09:52:17-03:00
+audited_commit: bd63bbdacbae5295e1dab90c747615dff033b623
+criteria:
+  - id: AC1
+    text: >
+      One command recomputes use and benefit of every sheet in docs/features and
+      writes a dated table.
+    altitude: cli
+    surface: "bin/features-usage.py -> docs/features/usage/<until>.md"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_pointer_and_rerun, ::test_table_layout, ::test_where_distinct_agent, ::test_runs, ::test_states, ::test_recorded_since_field, ::test_min, ::test_cells, ::test_whole_table, ::test_defaults"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0"
+  - id: AC2
+    text: >
+      Each of the 72 sheets declares which event counts as use and which as
+      benefit (or says explicitly that nothing records it), and the declaration
+      is validated.
+    altitude: cli
+    surface: "measure key of docs/features/*.md; bin/features-index.py and bin/features-usage.py"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_real_sheets, ::test_validator, ::test_index, ::test_min"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0; 72 measure keys in 72 sheets besides README.md"
+  - id: AC3
+    text: Each sheet points to the table.
+    altitude: cli
+    surface: "measured_in line of each sheet header"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_pointer_and_rerun, ::test_pointer_lands_after_the_whole_block, ::test_odd_input, ::test_headers_refused, ::test_file_system_errors"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0; grep -L '^measured_in: docs/features/usage/2027-01-01.md' docs/features/*.md -> README.md only"
+  - id: AC4
+    text: >
+      Only repositories named wego-* are counted; events from Cepa's own tests
+      stay out.
+    altitude: cli
+    surface: "bin/features-usage.py filter over the ledger and the run records"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_filter_and_window, ::test_where_distinct_agent, ::test_runs"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0"
+  - id: AC5
+    text: It uses no model quota (local files only).
+    altitude: cli
+    surface: "bin/features-usage.py"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_no_model_no_network"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0"
+  - id: AC6
+    text: A missing/empty ledger is an error, never a table of zeros.
+    altitude: cli
+    surface: "bin/features-usage.py exit code, stderr and untouched files (ledger and run records)"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_features_usage.py::test_ledger_errors, ::test_runs (no wego run record at all, or none in the window)"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh features_usage (at bd63bbda) -> ok tests/test_features_usage.py; arquivos rodados: 1 de 1; tudo verde; exit 0"
+notes:
+  - "Fourth round, at bd63bbda. All six criteria re-confirmed over git diff fcb6bfee..HEAD -- bin tests (refusals of odd sheets and unwritable paths)."
+  - "Only tests/run-all.sh features_usage was run in the foreground; no break injected, no claude launched. Full suite not run (belongs to the supervisor)."
+  - "AC3: no test reads the real sheets for the measured_in line; checked by grep at bd63bbda."
+  - "--dry-run --until 2027-01-01 at bd63bbda exits 0; it differs from the committed table only in counts, on a ledger and run records that are still growing."
+  - "bin/features-index.py --check exits 1 at bd63bbda: evaluation-suite.md points to tests/eval/results/, which is gitignored and absent in this worktree (same as the second round)."
+  - "From the second round, not re-run: the AC5 injected-call check (test_no_model_no_network is unchanged since)."
+  - "Second-round incident: the first AC5 mutation run injected an unstubbed 'claude -p x' into a temporary copy and made about 14 real claude calls before it was stopped. The repo tree was not touched."

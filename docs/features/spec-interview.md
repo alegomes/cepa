@@ -9,6 +9,10 @@ evidence: None for Cepa. docs/strategy-is-cepa-worth-it.md marks it "keep, evide
 evidence_source: docs/strategy-is-cepa-worth-it.md, section 7 (component table) and the line "No evidence found"
 use_30d: 7 specifications closed as ready to build in two WeGo repositories, with 90 success criteria (8 + 8 + 21 + 18 + 15 + 10 + 10), and 13 in cepa with 133 criteria. 8 WeGo queues changed in the period were written from a specification. The command was typed once in WeGo and 9 times in cepa
 use_source: files added under docs/spec since 2026-11-30 (git log) whose Status is ready-to-build, counting their "### CS-" headings, in ~/coding/wego/wego-* and in cepa. Prompt events with cmd common:spec in ~/.claude/cepa-telemetry
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:spec"}}
+  benefit: {not_measured: "a refusal of the readiness hook does not say whether it was an Epic or a specification"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: docs/spec/<name>.md in the repository, growing answer by answer, and a refused write when it claims to be ready with a hole in it
 pieces:
   - common/commands/spec.md
@@ -18,7 +22,7 @@ pieces:
   - docs/tres-portas.md
 harness_needs: [refuse a file write before it runs, hold a conversation over many turns, inject instructions for the session]
 next_version: keep
-next_version_note: First for Pi (table in section 6 of docs/pi-migration.md). The refusals of the hook are not recorded, so it cannot yet pass the test of hooks that refuse something.
+next_version_note: First for Pi (table in section 6 of docs/pi-migration.md). The refusals of the hook were not recorded in the window of the hand reading (they are recorded since 2026-12-30), so it cannot yet pass the test of hooks that refuse something.
 ---
 ## How it works
 

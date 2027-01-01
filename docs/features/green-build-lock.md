@@ -9,6 +9,10 @@ evidence: 668 commits or pushes refused in 30 days in the WeGo repositories. 312
 evidence_source: gate_block events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, repositories named wego-* only
 use_30d: 5,863 build results recorded in eight WeGo repositories (3,392 green, 2,369 red, 102 green with zero tests, so 2,369 / 5,863 = 40% red), 668 refusals and 376 warnings
 use_source: build_result, gate_block and gate_warn events in ~/.claude/cepa-telemetry, counted on 2026-12-30
+measure:
+  use: {source: telemetry, event: build_result}
+  benefit: {source: telemetry, event: gate_block}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the commit is refused with the reason and, for a red test, the names of the failing classes. The state is in .claude/last-build.json
 pieces:
   - common/hooks/gate-advance.py

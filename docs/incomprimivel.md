@@ -69,17 +69,6 @@ separado" é INCOMPLETE, não rodapé.
 **Comprimível aqui:** nada. Um gap justificado continua sendo gap; deem-no ao
 humano em vez de julgá-lo aceitável sozinho.
 
-### `check-terminal` do maestro — o estado de cada slice ao aterrissar
-
-Incomprimível. A onda não chega ao merge train nem ao relatório com slice em
-`pending`/`running`. Esses não são resultados: são a ausência de um. "Precisa
-de atenção" não é estado. A saída honesta quando não dá para concluir é
-`ESCALATED` com o motivo, não silêncio.
-
-**Comprimível aqui:** qual dos quatro estados terminais
-(DONE/FAIL/TIMEOUT/ESCALATED) — isso o event loop decide. O que não se comprime
-é a exigência de que haja um.
-
 ### `green-or-revert` — o estado de build antes de commit/push
 
 Incomprimível. Não se commita, faz push ou deploy com o build vermelho, e o

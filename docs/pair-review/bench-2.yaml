@@ -1,0 +1,139 @@
+id: bench-2
+verdict: OK-WITH-NOTES
+reviewed_commit: 4408c948..a156ea6d
+notes: |
+  Sexta rodada, curta: só `git diff 78aec731..a156ea6d -- tests`. Sem bloqueio e sem nota nova.
+
+  Conferido em cópias descartáveis, com python3 tests/test_bench_list.py (base: all green):
+  - As 6 quebras que a segunda prova deixou verdes agora ficam vermelhas, cada uma no teste que a
+    nomeia: spec lida em HEAD ("spec: read at the base commit"), releitura da spec arquivada em
+    HEAD ("spec: archived after the item was built"), OSError escapando (bloco "spoiled", a lista
+    inteira cai), `said or ""` ("spoiled INLIST"), sem strip ("text: one line per criterion") e
+    motivo em várias linhas ("spoiled BROKEN").
+  - Mais 12 quebras, todas vermelhas.
+  - Nenhuma asserção removida ou afrouxada; a árvore de tests/eval/bench não mudou desde 78aec731.
+  - As notas não bloqueantes das rodadas anteriores continuam valendo.
+
+fifth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 4408c948..78aec731
+  notes: |
+    Quinta rodada, curta: só `git diff a7d310c1..78aec731 -- tests`. Sem bloqueio.
+
+    Conferido:
+    - `str(said)`: mesmo resultado de antes (None, lista e mapa não começam por hexadecimal).
+    - `except Refused: raise` / `except Exception`: fila ilegível continua recusando a lista inteira;
+      erro nos arquivos de um item recusa só o item (CS-2).
+    - `base = attempt["head"]`: o cepa-run grava o sha completo (head_of, rev-parse HEAD).
+    - python3 tests/test_bench_list.py: all green.
+    - Breaks: relatado no pedido (83 quebras, todas vermelhas). Não refeito.
+    - Escopo: tests/eval/bench e tests/test_bench_list.py.
+
+    Nota nova (não bloqueia): com `except Exception`, um erro de programação em list_entry sai como
+    "unreadable file (NameError: ...)" item a item, em vez de traceback. O tipo do erro aparece no motivo.
+    As notas não bloqueantes da terceira rodada continuam valendo.
+
+fourth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 4408c948..a7d310c1
+  notes: |
+    Quarta rodada, curta: só `git diff 924644eb..a7d310c1` (tests/eval/bench e
+    tests/test_bench_list.py). Sem bloqueio e sem nota nova.
+
+    Conferido:
+    - Registro antigo em _all/until sem `fila` passa a ter fila desconhecida (None) e é descartado
+      antes da contagem de filas e do sorted; a fila gravada na lista vem do queue.yaml, não do
+      registro, então None não vaza para a saída.
+    - Item em nenhuma fila sai recusado com motivo (CS-2), sem depender de `queues[0]`, que ficaria
+      vazio nesse caso.
+    - Testes novos cobrem UNNAMED (listado em q), NOWHERE (recusado) e MOVEDALL (id em duas filas).
+    - python3 tests/test_bench_list.py: all green.
+    - Breaks: relatado no pedido (6 linhas alteradas, todas vermelhas). Não refeito.
+    - Escopo restrito aos dois arquivos.
+
+    As notas não bloqueantes da terceira rodada (abaixo) continuam valendo.
+
+third_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 4408c948..924644eb
+  notes: |
+    Terceira rodada. Os dois bloqueios da segunda estão fechados. Nenhum defeito novo que mude um
+    item de algum repo real.
+
+    Conferido:
+    - Spec arquivada: reproduzido com `cepa-queue archive` de verdade num repo de brinquedo (move a
+      fila e a spec, commita); o item entra com spec docs/spec/a.md e o teste vermelho preenchido.
+    - Fila arquivada com registro em _all/: o item é listado, fila `_archive/q`.
+    - Os dois casos da auditoria (id em segunda fila sem registro; fila arquivada de mesmo nome)
+      são recusados; cobertos por test_same_id_in_two_queues.
+    - test_bench_list.py e test_bench_judge.py: all green. Suíte inteira não rodada.
+    - `list` com --n 500, um repo por vez, somente leitura, saída em /tmp apagada: nenhum queue.yaml
+      ilegível recusa a lista em nenhum repo; cepa 55 listados e 167 recusas, assinatura 9 e 3,
+      digitacao 11 e 87, faturamento 67 e 82; acessos, mensagens, digitacao-demo e product não têm
+      item elegível. Nas recusas por id em duas filas, nenhuma tem títulos iguais (nenhum item
+      movido de fila foi recusado por engano).
+    - Breaks: relatado no pedido (66 quebras em três rodadas, todas vermelhas no fim). Não refeito.
+    - Escopo: o último commit toca tests/eval/bench e tests/test_bench_list.py; o total, os quatro.
+
+    Notas (não bloqueiam; sem caso real encontrado):
+    - Id reusado dentro do MESMO queue.yaml ao longo do tempo (fila reescrita com outro item sob
+      CS-1) mistura título e critérios novos com base e sessão antigas. Reproduzido editando a lista
+      de itens à mão; não conferi se `cepa queue write` permite chegar a isso. Nos 30 primeiros
+      listados de cepa e faturamento não achei título diferente no histórico git das filas.
+    - Item `dropped` levado para outra fila com `--from-dropped` fica em dois queue.yaml e é
+      recusado como "id em duas filas", sendo um só (lido no código; recusa com motivo).
+    - Um queue.yaml vazio recusa a lista inteira como ilegível (lido no código).
+    - read_queues não olha o layout antigo (.claude/programs/<nome>/plan.yaml); nenhum item listado
+      hoje repete id de lá.
+    - `judge` não confere se o item do build está na lista (CS-2 não pede).
+    - Dois `list` simultâneos com o mesmo --run disputam list.json.tmp e o selo.
+
+second_round:
+  verdict: NEEDS-FIX
+  reviewed_commit: 4408c948..7e060f03
+  notes: |
+    Bloqueava: item com spec arquivada entrava sem spec nem teste vermelho; item de fila arquivada,
+    rodado por run de todas as filas, era recusado. Ambos fechados em 924644eb.
+
+first_round:
+  verdict: NEEDS-FIX
+  reviewed_commit: 4408c948..04c9f360
+  notes: |
+    Bloqueia (dois casos em que o item entra na lista com sessão ou commit base errados; os dois
+    reproduzidos num repo de brinquedo com a classe World de tests/test_bench_list.py):
+
+    1. tests/eval/bench, opening_session (filtro `built`): uma tentativa que fechou com `commits: 0`
+       pode ser escolhida como a sessão original. Roteiro: item_start e item_end com commits=0,
+       depois um commit de outro item, o item feito à mão e a prova. Resultado: listado com a sessão
+       que não construiu nada, e base..primeira passada inclui o arquivo do outro item.
+       Conserto: tirar de `built` a tentativa cujo item_end diz commits == 0.
+
+    2. tests/eval/bench, read_attempts (`"commits": 0` no item_start) e opening_session (recusa de
+       "more than one session"): tentativa sem item_end (supervisor morto ou interrompido) conta como
+       zero commit. Roteiro: a sessão 1 commita e não há item_end; a sessão 2 continua e prova.
+       Resultado: listado com a sessão 2 e base igual ao commit da sessão 1, ou seja, o trabalho
+       parcial já está na base. Conserto: guardar "desconhecido" (None) quando não há item_end e
+       recusar o item quando uma tentativa anterior assim está atrás da escolhida (conservador), com
+       um teste para cada um dos dois casos.
+
+    Nos registros reais há 8 item_start sem item_end nos quatro backends (4 + 3 + 1 + 0). Nenhum dos
+    30 itens que a lista escolhe hoje cai em 1 ou 2: todos têm item_end com commits > 0 na sessão
+    escolhida e nenhuma tentativa sem item_end.
+
+    Breaks: o relato do construtor não me foi entregue, então não conferi a seção. O próximo relato
+    precisa trazê-la.
+
+    Conferido:
+    - `list` sobre os quatro backends reais (somente leitura, saída em /tmp apagada depois): 30 itens
+      de 30, 16 recusas, 6 s. Nenhum critério com altitude "ui"; sem red_test nos itens que não o
+      declaram. Não copiei conteúdo de cliente.
+    - python3 tests/test_bench_list.py: all green. Não rodei a suíte inteira nem test_bench_judge.py.
+    - Escopo restrito: os quatro arquivos pedidos. `rebuild` só confere a lista.
+
+    Notas (não bloqueiam):
+    - `judge` exige a lista congelada, mas não confere se o item do build está nela. CS-2 não pede.
+    - read_attempts junta tentativas por id entre todas as filas do repo; ids repetidos em filas
+      diferentes se misturariam. Não vi caso real.
+    - Dois `list` simultâneos com o mesmo --run disputam list.json.tmp e o selo; o pior caso é uma
+      lista recusada como alterada, que pede outro nome de corrida.
+    - .claude/acceptance/bench-2.yaml aparece sem rastreio na árvore; não é meu e não o li.

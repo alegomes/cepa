@@ -1,0 +1,15 @@
+schema_version: 1
+card: bench-1
+queue: proxima-versao-fase-1
+base_commit: 04f56f0bbc3be1bfd169997c59de068592262a97
+head_commit: 04f56f0bbc3be1bfd169997c59de068592262a97
+summary:
+  total: 0
+  killed: 0
+  survived: 0
+  timeout: 0
+  not_mutated: 0
+max: 10
+mutants: []
+not_mutated: []
+digest: sha256:6723cbf6404b3ef5ad5d25e3135dff39e3ab57b712417a97b019194eca5e9440

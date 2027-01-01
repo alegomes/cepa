@@ -1,0 +1,55 @@
+schema_version: 2
+card: bench-3
+verdict: proven
+proof_level: full
+reviewed_at: 2026-12-31T16:52:00-03:00
+base_commit: 0a8a8a28
+head_commit: 8b3939fd1dd4e246c52eb811d56649746a1b9e1a   # last commit with code or tests: 2a9b92ad
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (rebuild, and the shared launch, session_env, judge_command, loaded_hooks, remove_clone, git)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos; only the builder (claude) is fake
+    - class: "tests/eval/configs/no-cepa.yaml, tests/eval/configs/build-solo.yaml"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: pass
+      results:
+        - "cepa mutate bench-3 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 176 lines not_mutated (unsupported-language). Its range is eed2b04f..8b3939fd and lists review files only, so it covers no code of 0a8a8a28..HEAD: every break here is manual."
+        - "not_mutated, a review record that changes no behaviour of the product: .claude/acceptance/bench-3.yaml:5-7 .claude/acceptance/bench-3.yaml:28-40 .claude/acceptance/bench-3.yaml:42 .claude/acceptance/bench-3.yaml:47 .claude/acceptance/bench-3.yaml:58"
+        - "not_mutated, a review record that changes no behaviour of the product: docs/pair-review/bench-3.yaml:3 docs/pair-review/bench-3.yaml:5-7 docs/pair-review/bench-3.yaml:10-21 docs/pair-review/bench-3.yaml:24-33 docs/pair-review/bench-3.yaml:35-40 docs/pair-review/bench-3.yaml:42-52 docs/pair-review/bench-3.yaml:54-57 docs/pair-review/bench-3.yaml:59-65 docs/pair-review/bench-3.yaml:67-82"
+        - "not_mutated, same: docs/pair-review/bench-3.yaml:84-97 docs/pair-review/bench-3.yaml:99-105 docs/pair-review/bench-3.yaml:107-121 docs/pair-review/bench-3.yaml:123-126 docs/pair-review/bench-3.yaml:128-133 docs/pair-review/bench-3.yaml:135-150 docs/pair-review/bench-3.yaml:152-156"
+        - "not_mutated, the previous proof record, no behaviour of the product: docs/proof/bench-3.yaml:6 docs/proof/bench-3.yaml:8 docs/proof/bench-3.yaml:29-41 docs/proof/bench-3.yaml:43 docs/proof/bench-3.yaml:45-46 docs/proof/bench-3.yaml:51 docs/proof/bench-3.yaml:54"
+        - "tests/eval/bench and tests/eval/configs unchanged since f8062157 (git log). git diff bd424774..HEAD of tests/test_bench_rebuild.py read: stricter only (refusal lines compared whole; git errors of many lines; started_at keeps its fraction; new cases for a non-UTF-8 name and for the user's ignore file). Nothing loosened."
+        - "GREEN, main tree: tests/run-all.sh --quick bench_rebuild bench_list bench_judge -> 'arquivos rodados: 31 de 31', 'tudo verde'. No-break controls of test_bench_rebuild.py in copies under cepa-isolate: 539 ok lines with 4 in parallel, 538 alone (twice)."
+        - "Setup: 4 detached copies at 8b3939fd, own scratch each, driver under cepa-isolate, stop at first FAIL; in test_bench_judge.py the one check known to fail under cepa-isolate with no break was skipped over. 53 distinct breaks: 9 aimed at earlier survivors, 44 fresh. 44 RED, 9 GREEN. The SIGHUP, timeout and signal reds (:1125, :1051, :1050) were repeated alone, still RED, control GREEN."
+        - "Eighth-proof survivors all RED now: errors=replace (:152, 'a file name that is not UTF-8'); environment merge (:916, 'not what the user's git ignores'); split/join at :940 and :949 ('recorded as invalid'). Also RED now: split->splitlines (:923, :949) and started_at without fraction (:1032)."
+        - "Fresh RED: env dropped from the leftover commit (:920); --reverse removed or --first-parent added (:927); add -f (:917); str(why) (:1239); launched=True for rebuild (:1216); timeout type=int (:1214); summary separator and stream (:1153, :1155); CLAUDE.md reason only when rc is 0 (:1067); unread reasons dropped (:1039, :1011); loaded instruction paths rewritten (:1021); only the first outside file (:1022); is_dir instead of rev-parse (:1118); SIGNALS[:2] (:1125); config validators (:859, :862, :865, :843, :845, :850); red_test always appended (:878); CLAUDE.md left out of ls-tree (:1031); timeout, signal, is_error, hooks and plugin reasons (:1050-1066); program not found (:1115); judge-side flags and telemetry dir (:559, :563, :714); closed stream (:1200)."
+        - "SURVIVED, probed, changes behaviour only in a contrived state, not counted -- :978 '+' added to the refspec (forced publication). Probe: the session creates bench/<its id> in the client repo at another commit. HEAD: exit 1, INVALID 'was not published: ', branch kept. Broken: exit 0, valid, branch overwritten. Needs a branch with the random 8-hex id to appear after new_build found it free; the builder's tree has no remote and no name of the client repo. The line itself is load-bearing (publication cases)."
+        - "SURVIVED, probed, contrived, not counted -- :1108 'len(entries) > 1' narrowed to entries that differ. Probe: the same entry twice in a resealed list.json. HEAD: refused, exit 2. Broken: builds it, exit 0. bench list removes repeated repos (:400), so it takes a hand-edited list with a recomputed hash."
+        - "SURVIVED, read, equivalent, not counted -- :962 commits [] -> () (same JSON, same length); :837 configs path without resolve() (same file; only the path text of a refusal changes when CEPA_BENCH_CONFIGS is relative)."
+        - "SURVIVED, lines older than base_commit, outside this diff, not counted -- :1213 --config without required=True (probed: HEAD prints argparse's usage, broken prints 'bench: refused: TypeError: ... NoneType', both exit 2; no test of rebuild without --config); :1232 stdout reconfigure(backslashreplace) removed; :518 and :818 SIG_IGN during the cleanup removed (run on test_bench_rebuild.py only; test_bench_judge.py has the signal-during-cleanup check, the one that fails under cepa-isolate); :812 warning when the clone cannot be removed."
+        - "Survivors of earlier proofs not re-run (same source): :890 without --no-tags; :910 untracked-files normal; :920 without --no-verify; :1010 top without resolve; :1131 parents=True; :1145 sort_keys."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; the changed behaviour lines broken above turn a test red, and the survivors are lines the suite executes (:837, :962, :978, :1108)"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "probes on HEAD under cepa-isolate: branch bench/<id> created during the session -> INVALID, branch kept (the reason ends empty, as git says nothing with --quiet; the case 'publication fails and says nothing' asserts that line); same entry twice in the list -> refused; --config missing -> usage error. Non-UTF-8 name, ignore file and multi-line git stderr are now cases of the suite."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The four counted survivors of the eighth proof are red and the test change only tightened. Of 53 breaks, the 9 that stay green are equivalent, need a state the command cannot reach in normal use, or sit on lines older than the card. No defect found. Not run: tests/test_bench_rebuild_real_claude.py and tests/test_bench_judge_real_claude.py (real claude, costs money), full suite and build."

@@ -4,7 +4,7 @@ The queue moved from `.claude/programs/<name>/plan.yaml` (key `program:`,
 written by /common:queue) to `.claude/queues/<name>/queue.yaml` (key `queue:`,
 written by /common:queue), to match the vocabulary of docs/how-it-fits.md.
 During the transition every consumer READS BOTH layouts; `cepa-queue migrate`
-moves the existing queues. The maestro wave plan (`parallel-waves`) stays in
+moves the existing queues. A waves plan (`parallel-waves`) stays in
 `.claude/programs/<name>/plan.yaml`: it is a program, not a queue.
 
 This module is the only copy of the resolution rule; the binaries import it.
@@ -16,6 +16,11 @@ NEW_DIR = ".claude/queues"
 NEW_FILE = "queue.yaml"
 LEGACY_DIR = ".claude/programs"
 LEGACY_FILE = "plan.yaml"
+
+# What every refusal of a `mode: parallel-waves` file says. The plugin that ran
+# those plans was removed, but the files are still on disk in client repos.
+REMOVED_WAVES = ("plano de ondas do plugin maestro, removido em 2026-12-30; "
+                 "nada mais o executa (volta: tag before-maestro-removal)")
 
 
 def _new(root, name):

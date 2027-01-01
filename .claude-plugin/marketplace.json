@@ -120,18 +120,6 @@
       ]
     },
     {
-      "name": "maestro",
-      "source": "./maestro",
-      "description": "Multi-harness orchestration — plan a universe of demands into waves of concurrent Claude Code sessions and land them with one action. Ships /maestro:program-plan (BACKLOG → .claude/programs/<name>/plan.yaml, schema v2 — annotated in common/plan-schema.yaml and shared with board-flow's single-track mode, v1 still read so nothing on disk needs migrating, gated by the invocable Definition-of-Ready common/bin/cepa-dor), /maestro:run (gc → intake → gatekeeper → fork each slice into a herdr worktree with generated settings + normative wrapper → file-based event loop → merge train reusing worktree-merge guards) and /maestro:resume (crash recovery from wave-state). Deterministic cores tested (fork-settings, gatekeeper, poll, wave-state); end-to-end herdr spawn is construction step 4. Requires common@cepa.",
-      "tags": [
-        "orchestration",
-        "multi-session",
-        "waves",
-        "worktrees",
-        "gatekeeper"
-      ]
-    },
-    {
       "name": "compass",
       "source": "./compass",
       "description": "Mod do Claude Code (API de mods, early access): painel à direita que mantém a direção da sessão em níveis. Nível 1, tabela das filas single-track com a contagem de itens por estado. Nível 2, intenção da sessão com plano e passo atual. Nível 3, modo da sessão com a condição de saída, o build (verde, vermelho, vazio ou desatualizado, com a idade) e a contagem dos desvios, com aviso quando entra um novo. Nível 4, o cepa run mais recente: item atual com tempo e tentativa, tempo do run, contagem de entregues, vermelhos e travados, e aviso com som no fim do run ou na parada pela cota. Quando gate-advance, acceptance-gate ou worktree-guard barram uma ação, toast com o motivo em uma frase leiga e a mesma frase no cartão Modo, com a idade e a contagem de bloqueios; o mod só lê o resultado da chamada, nunca a reescreve. /compass reabre o painel.",

@@ -9,6 +9,10 @@ evidence: None that the number of questions fell. On 2026-10-07, 205 of the owne
 evidence_source: docs/strategy-is-cepa-worth-it.md, section 2.5
 use_30d: not measured
 use_source: the hook injects the rule without recording an event. Two counts would be needed, one of injections per command and one of questions that reach the owner per delivered item, which docs/next-major-version.md lists as not measured
+measure:
+  use: {not_measured: "the injection of the rule records no event"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: decision-altitude-gate}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a routine that runs to the end without stopping to confirm, and a final report that lists what was decided alone next to the few questions left
 pieces:
   - common/skills/default-yes/SKILL.md

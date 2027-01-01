@@ -146,10 +146,10 @@ def test_refuses_repeated_id(base):
 
 
 def test_collision_with_waves(base):
-    """The mirror of maestro-programs --check-name, from the other side.
+    """A queue is never written over a waves plan of the removed maestro plugin.
 
-    The two planners write to the SAME directory and the name is a free choice of
-    whoever calls; without this refusal, `/common:queue WEGO-paralelo` erases the waves —
+    Waves plans are still on disk and share the queue's legacy directory, and the
+    name is a free choice of whoever calls; without this refusal, `/common:queue WEGO-paralelo` erases the waves —
     surface, acceptance and fork point of each slice — without a word.
     """
     d = git_repo(base, "colisao")
@@ -160,8 +160,9 @@ def test_collision_with_waves(base):
 
     r = run(d, "check-name", "ondas", "--repo", ".")
     check("check-name devolve 3 na colisão com ondas", r.returncode == 3, r.stdout)
-    check("a colisão nomeia o dono do arquivo",
-          "/maestro:program-plan" in r.stderr, r.stderr)
+    check("a colisão nomeia de quem é o arquivo e a volta",
+          "plugin maestro, removido" in r.stderr
+          and "before-maestro-removal" in r.stderr, r.stderr)
 
     r = run(d, "write", "ondas", "--items", str(write_items(d, ITEMS_OK)), "--repo", ".")
     check("write também recusa (a checagem não é só do comando)", r.returncode == 3)
@@ -376,7 +377,8 @@ def test_validate_refuses_wave_plan(base):
     r = run(d, "validate", str(p))
     check("validate recusa um documento de ondas", r.returncode == 2)
     check("e diz de quem é esse documento",
-          "/maestro:program-plan" in r.stderr, r.stderr)
+          "plugin maestro, removido" in r.stderr
+          and "before-maestro-removal" in r.stderr, r.stderr)
     # continuing to list queue gaps in a document that is not a queue sends
     # fixing the wrong thing: the owner would read "the queue has no items" about a
     # perfectly valid wave plan and would go tamper with it.

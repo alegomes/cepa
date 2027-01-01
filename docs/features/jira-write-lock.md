@@ -5,10 +5,14 @@ promise: Only one agent can change Jira, and every card it creates carries the f
 pain: Any agent with a shell can create or move a card in one line. And Jira accepts a card with no team field, which then appears on nobody's board.
 group: integrations
 state: works
-evidence: 35 cards were created without the two required fields on 2026-09-14 and 2026-09-22, and the owner filled them in by hand. Nothing counts what happened after the lock, because the two hooks record nothing
+evidence: 35 cards were created without the two required fields on 2026-09-14 and 2026-09-22, and the owner filled them in by hand. Nothing counted what happened after the lock in the window of the hand reading, because the two hooks recorded nothing then; their refusals are recorded since 2026-12-30
 evidence_source: docstring at the top of common/hooks/jira-create-fields-gate.py
 use_30d: not measured
-use_source: neither hook writes a telemetry event. Counting would need one event per refusal, with the agent and the reason
+use_source: each hook records its refusals as hook_refusal events since 2026-12-30, without the agent, and nothing about the writes it lets through
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: [jira-write-lock, jira-create-fields-gate]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent that tried gets a refusal telling it to hand the request to the Jira agent, or naming the field that is missing. The owner sees nothing
 pieces:
   - common/hooks/jira-write-lock.py
@@ -17,7 +21,7 @@ pieces:
   - <project>/board-flow.yaml (per project, lists the required fields and their values)
 harness_needs: [know which agent is calling, refuse a shell command before it runs, refuse a tool call before it runs]
 next_version: keep
-next_version_note: Travels with Jira to the second Pi stage. Count its refusals first (it records none today), as section 5.3 asks of every hook before porting.
+next_version_note: Travels with Jira to the second Pi stage. Count its refusals first (none were recorded in the window of the hand reading, they are recorded since 2026-12-30), as section 5.3 asks of every hook before porting.
 ---
 ## How it works
 

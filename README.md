@@ -72,8 +72,8 @@ Nothing runs from an inbox. `/common:queue` turns what is there into items.
 
 The old slash-command names are gone (the commands are now `/common:queue`, `/common:queue-status`,
 `/common:modes`); the CLI aliases `cepa intencao` and `cepa modos` are gone too: they are refused with a line naming `cepa intent` and `cepa modes`. The
-`parallel-waves` queues of `maestro` are frozen since 2026-10-08 and archived in
-`.claude/programs/archive/`.
+`parallel-waves` plans of the `maestro` plugin, removed on 2026-12-30, are no longer
+run by anything.
 
 The full vocabulary, with diagrams of an item's path, is in
 [docs/how-it-fits.md](docs/how-it-fits.md#vocabulary).
@@ -429,9 +429,8 @@ flowchart LR
   teams --> CO
 ```
 
-Frozen since 2026-10-08: **`maestro`** plans four or more demands into waves of concurrent
-sessions. It never ran end to end, and `cepa run` is absorbing its fork and merge train.
-See [docs/maestro.md](docs/maestro.md).
+The `maestro` plugin (waves of concurrent sessions) was removed on 2026-12-30; the way back is
+`git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin).
 
 How to choose and combine: [docs/topologies.md](docs/topologies.md).
 
@@ -489,7 +488,6 @@ Book-writing and git-history analysis live in the separate **cepa-labs** marketp
 | **[docs/board-flow.md](docs/board-flow.md)** | `board-flow.yaml` schema, `/configure`, Implementation Summary contract. |
 | **[docs/autonomous-mode.md](docs/autonomous-mode.md)** | Unattended runs: `/autonomous-start` → checkpoint → `/autonomous-resume` → `/debrief`. |
 | **[docs/handoff.md](docs/handoff.md)** | Session handoff: stop and pick up cleanly in a new session. |
-| **[docs/maestro.md](docs/maestro.md)** | Multi-session orchestration in waves. Frozen since 2026-10-08. |
 | **[docs/harness-ops.md](docs/harness-ops.md)** | Operational updates: the install record, `--rollback`, and what the doctor's `ops` check catches. |
 | **[docs/incomprimivel.md](docs/incomprimivel.md)** | What each gate forbids compressing away, and the rule for growing a gate. |
 | **[docs/precedencia-de-instrucoes.md](docs/precedencia-de-instrucoes.md)** | The five instruction layers, and the stop-and-surface rule on cross-layer conflict. |

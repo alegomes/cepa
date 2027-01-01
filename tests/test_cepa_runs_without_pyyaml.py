@@ -14,8 +14,8 @@ here, reusing `make_shim`, `make_repo` and `run_direct`.
 
 Cases:
   CS-1  `cepa-queue ready` lists the ready item, exit 0, no "PyYAML" on stderr
-  CS-2  the other 11 (cepa-dor, cepa-until, cepa-until-digest, five maestro-*,
-        waivers.py, classify_needs_human.py, board-flow-fleet-validate.sh) each
+  CS-2  the other 6 (cepa-dor, cepa-until, cepa-until-digest, waivers.py,
+        classify_needs_human.py, board-flow-fleet-validate.sh) each
         reach a real YAML read: no "PyYAML" / yaml ImportError on stderr and the
         output carries a marker that only exists in the example YAML
   CS-3  the 9 hooks read YAML for real under the shim. Event level (the hook
@@ -34,13 +34,12 @@ Cases:
   CS-6  the plugin's vendored copy wins over any other PyYAML: with PYTHONPATH on
         a folder whose `yaml/__init__.py` raises "fake yaml imported", cepa-queue
         ready still exits 0 (real interpreter, with PyYAML if installed, and -S), and
-        so does one representative per plugin and kind (cepa-dor, maestro-poll,
+        so does one representative per plugin and kind (cepa-dor,
         classify_needs_human.py, board-flow-fleet-validate.sh, acceptance-gate,
         build-hex proof-verdict-guard), plus _jiramut.logical_status
         (function level, where a wrong order would be swallowed by its try/except);
-        CS-6 sim: the other thirteen files too (cepa-until, cepa-until-digest,
-        maestro-fork-settings, -programs, -wave-state, -prune, waivers.py,
-        merge-truth-gate, _autonomy, ui-proof-verdict-guard, expertise-append,
+        CS-6 sim: the other nine files too (cepa-until, cepa-until-digest,
+        waivers.py, merge-truth-gate, _autonomy, ui-proof-verdict-guard, expertise-append,
         reflection-gate, jira-create-fields-gate), each on the path that imports yaml
 
 Run with `python3 tests/test_cepa_runs_without_pyyaml.py`.
@@ -60,7 +59,6 @@ isolate()
 REPO = Path(__file__).resolve().parent.parent
 CEPA_PLAN = REPO / "common" / "bin" / "cepa-queue"
 BIN = REPO / "common" / "bin"
-MAESTRO = REPO / "maestro" / "bin"
 BOARD_FLOW = REPO / "board-flow"
 HOOKS = REPO / "common" / "hooks"
 FAILURES = []
@@ -136,7 +134,7 @@ def no_yaml_complaint(name, r):
 
 def cs2(tmp, shim):
     tmp = Path(tmp) / "cs2"
-    (tmp / "m").mkdir(parents=True)
+    tmp.mkdir(parents=True)
     root = make_repo(tmp)                     # git repo, queue q, item X-1
     plan_dir = Path(tmp) / "plans"
 
@@ -171,56 +169,6 @@ def cs2(tmp, shim):
     no_yaml_complaint("CS-2 cepa-until-digest", r)
     check("CS-2 cepa-until-digest shows the item status read from the YAML",
           "uniq-status-digest" in r.stdout, r.stdout + r.stderr)
-
-    # maestro-* : one program dir with a wave-state and a plan.
-    wave_state = ("program: uniq-prog\nwave: 1\ntimeout_min_default: 45\n"
-                  "slices:\n  uniq-slice:\n    status: running\n"
-                  "    started_epoch: 1000\n")
-    mroot = make_repo(Path(tmp) / "m", queue="mq")
-    pdir = mroot / ".claude" / "programs" / "uniq-prog"
-    write(pdir / "wave-state.yaml", wave_state)
-    write(pdir / "slices" / "uniq-slice" / "resultado.txt", "MAESTRO-EXIT:0\n")
-    r = run_direct(MAESTRO / "maestro-poll", [str(pdir), "--now", "2000"],
-                   mroot, shim)
-    no_yaml_complaint("CS-2 maestro-poll", r)
-    check("CS-2 maestro-poll reports the slice from wave-state.yaml",
-          "uniq-slice" in r.stdout and '"DONE"' in r.stdout, r.stdout + r.stderr)
-
-    mplan = write(plan_dir / "maestro.yaml",
-                  "schema_version: 2\nmode: parallel-waves\nprogram: uniq-prog\n"
-                  "slices:\n  s1:\n    surface: [uniq-surface/**]\n"
-                  "waves:\n- id: 1\n  slices: [s1]\n")
-    r = run_direct(MAESTRO / "maestro-fork-settings", [str(mplan), "s1"],
-                   mroot, shim)
-    no_yaml_complaint("CS-2 maestro-fork-settings", r)
-    check("CS-2 maestro-fork-settings emits the slice surface from the plan",
-          "uniq-surface" in r.stdout, r.stdout + r.stderr)
-
-    write(pdir / "plan.yaml",
-          "schema_version: 2\nmode: parallel-waves\nprogram: uniq-prog\n"
-          "slices:\n  uniq-slice:\n    surface: [x/**]\n"
-          "waves:\n- id: 1\n  slices: [uniq-slice]\n")
-    r = run_direct(MAESTRO / "maestro-programs", [str(mroot), "--json"],
-                   mroot, shim)
-    no_yaml_complaint("CS-2 maestro-programs", r)
-    check("CS-2 maestro-programs lists the program and its wave-state slice",
-          "uniq-prog" in r.stdout and "uniq-slice" in r.stdout,
-          r.stdout + r.stderr)
-
-    r = run_direct(MAESTRO / "maestro-wave-state",
-                   ["get", str(pdir), "--json"], mroot, shim)
-    no_yaml_complaint("CS-2 maestro-wave-state", r)
-    check("CS-2 maestro-wave-state get returns the file content",
-          "uniq-slice" in r.stdout, r.stdout + r.stderr)
-
-    write(pdir / "wave-state.yaml",
-          "program: uniq-prog\nwave: 1\nslices:\n  uniq-slice:\n"
-          "    status: FAIL\n")
-    r = run_direct(MAESTRO / "maestro-prune",
-                   [str(pdir), "--repo", str(mroot), "--dry-run"], mroot, shim)
-    no_yaml_complaint("CS-2 maestro-prune", r)
-    check("CS-2 maestro-prune read the wave-state (keeps the FAIL slice)",
-          "uniq-slice" in r.stdout, r.stdout + r.stderr)
 
     # board-flow python modules, run through the python3 shim.
     wroot = Path(tmp) / "w"
@@ -623,15 +571,8 @@ def cs6(tmp, shim, real):
               "precedence is not exercised here")
 
     root = make_repo(tmp)
-    (tmp / "m").mkdir()
-    mroot = make_repo(tmp / "m", queue="mq")
     plan = write(tmp / "plans" / "dor.yaml",
                  "schema_version: 2\nmode: single-track\nprogram: uniq-dor\n")
-    pdir = mroot / ".claude" / "programs" / "uniq-prog"
-    write(pdir / "wave-state.yaml",
-          "program: uniq-prog\nwave: 1\ntimeout_min_default: 45\n"
-          "slices:\n  uniq-slice:\n    status: running\n    started_epoch: 1000\n")
-    write(pdir / "slices" / "uniq-slice" / "resultado.txt", "MAESTRO-EXIT:0\n")
     croot = tmp / "c"
     write(croot / "docs" / "proof" / "UNIQ-9.yaml",
           "card: UNIQ-9\nverdict: needs-human\n")
@@ -663,7 +604,7 @@ def cs6(tmp, shim, real):
                                        "  uniq_bogus_level:\n    status: pass\n"},
              "cwd": str(pv)}
 
-    # CS-6 sim: the other thirteen files. Fixtures first.
+    # CS-6 sim: the other nine files. Fixtures first.
     # cepa-until-digest: status of the touched item comes from the plan YAML.
     dprog = root / ".claude" / "programs" / "F"
     write(dprog / "plan.yaml",
@@ -673,21 +614,6 @@ def cs6(tmp, shim, real):
                     '{"evento": "item_start", "id": "A1", "title": "um"}\n'
                     '{"evento": "run_end", "motivo": "end-of-queue"}\n')
     write(dprog / "until" / "r.log", "")
-    # maestro-fork-settings: the slice surface comes from the plan YAML.
-    mplan = write(tmp / "plans" / "maestro.yaml",
-                  "schema_version: 2\nmode: parallel-waves\nprogram: uniq-prog\n"
-                  "slices:\n  s1:\n    surface: [uniq-surface/**]\n"
-                  "waves:\n- id: 1\n  slices: [s1]\n")
-    # maestro-programs / maestro-prune read a plan.yaml and a wave-state in
-    # their own program dir (prune: a FAIL slice is kept).
-    pdir2 = mroot / ".claude" / "programs" / "uniq-prog2"
-    write(pdir2 / "plan.yaml",
-          "schema_version: 2\nmode: parallel-waves\nprogram: uniq-prog2\n"
-          "slices:\n  uniq-slice2:\n    surface: [x/**]\n"
-          "waves:\n- id: 1\n  slices: [uniq-slice2]\n")
-    write(pdir2 / "wave-state.yaml",
-          "program: uniq-prog2\nwave: 1\nslices:\n  uniq-slice2:\n"
-          "    status: FAIL\n")
     # waivers.py
     wroot = tmp / "w"
     write(wroot / ".claude" / "waivers" / "teste-cego--uniq.yaml",
@@ -762,13 +688,6 @@ def cs6(tmp, shim, real):
               r.stdout + r.stderr[-300:])
         clean(f"{n} cepa-dor", r)
 
-        r = run_direct(MAESTRO / "maestro-poll", [str(pdir), "--now", "2000"],
-                       mroot, sh, extra_env=env)
-        check(f"{n} maestro-poll read wave-state.yaml",
-              "uniq-slice" in r.stdout and '"DONE"' in r.stdout,
-              r.stdout + r.stderr[-300:])
-        clean(f"{n} maestro-poll", r)
-
         r = run_direct(sh / "python3",
                        [str(BOARD_FLOW / "bin" / "classify_needs_human.py"),
                         str(croot)], root, sh, extra_env=env)
@@ -803,7 +722,7 @@ def cs6(tmp, shim, real):
               r.stdout.strip() == "'in_review'", r.stdout + r.stderr[-300:])
         clean(f"{n} _jiramut.logical_status", r)
 
-        # ---- CS-6 sim: the other thirteen files ----
+        # ---- CS-6 sim: the other nine files ----
         r = run_direct(BIN / "cepa-run", ["q", "--for", "1h", "--dry-run",
                                             "--dirty-ok", "--no-verify"],
                        root, sh, extra_env=env)
@@ -817,32 +736,6 @@ def cs6(tmp, shim, real):
         check(f"{n} cepa-until-digest shows the item status read from the YAML",
               "uniq-status-digest" in r.stdout, r.stdout + r.stderr[-300:])
         clean(f"{n} cepa-until-digest", r)
-
-        r = run_direct(MAESTRO / "maestro-fork-settings", [str(mplan), "s1"],
-                       mroot, sh, extra_env=env)
-        check(f"{n} maestro-fork-settings emits the slice surface from the plan",
-              "uniq-surface" in r.stdout, r.stdout + r.stderr[-300:])
-        clean(f"{n} maestro-fork-settings", r)
-
-        r = run_direct(MAESTRO / "maestro-programs", [str(mroot), "--json"],
-                       mroot, sh, extra_env=env)
-        check(f"{n} maestro-programs lists the program and its wave-state slice",
-              "uniq-prog2" in r.stdout and "uniq-slice2" in r.stdout,
-              r.stdout + r.stderr[-300:])
-        clean(f"{n} maestro-programs", r)
-
-        r = run_direct(MAESTRO / "maestro-wave-state", ["get", str(pdir), "--json"],
-                       mroot, sh, extra_env=env)
-        check(f"{n} maestro-wave-state get returns the file content",
-              "uniq-slice" in r.stdout, r.stdout + r.stderr[-300:])
-        clean(f"{n} maestro-wave-state", r)
-
-        r = run_direct(MAESTRO / "maestro-prune",
-                       [str(pdir2), "--repo", str(mroot), "--dry-run"], mroot, sh,
-                       extra_env=env)
-        check(f"{n} maestro-prune read the wave-state (keeps the FAIL slice)",
-              "uniq-slice2" in r.stdout, r.stdout + r.stderr[-300:])
-        clean(f"{n} maestro-prune", r)
 
         r = run_direct(sh / "python3", ["-c", W_CODE, str(BOARD_FLOW / "bin"),
                                         str(wroot)], root, sh, extra_env=env)

@@ -158,8 +158,7 @@ how a card returns to the board next week with nobody knowing what happened to
 it. If you cannot name the outcome, the honest terminal is `BLOCKED` with the
 reason "outcome undetermined: <what you don't know>".
 
-This mirrors the same rule the maestro applies per wave (a wave doesn't land with
-a non-terminal slice) — one discipline, two surfaces.
+The rule is that no batch closes with a non-terminal item.
 
 ### 5. Final report
 
