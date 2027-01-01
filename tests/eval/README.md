@@ -338,8 +338,8 @@ finished or is over the limit, or when a build it has to make cannot start
 in the list). It also refuses when a `historical` build is still to make and none
 of the original transcripts of the whole list is on disk, which looks like the
 wrong `CLAUDE_CONFIG_DIR`. No option or variable skips the noise step. Then it
-goes item by item, `historical` first (it launches no session), then `build-solo`, then
-`no-cepa`. It skips a discarded item and an arm that already has a valid build,
+goes item by item, `historical` first (it launches no session), then
+`build-solo`, then `no-cepa`. It skips a discarded item and an arm that already has a valid build,
 judged or not; judging is still `bench judge`. An invalid `historical` build
 discards its item and the batch goes on. A session build left invalid (a usage
 limit, or invalid twice) stops the batch with exit 1, so that a broken
