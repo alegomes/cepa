@@ -1,0 +1,29 @@
+id: bench-6
+verdict: OK-WITH-NOTES
+reviewed_commit: 20713a67..c7b6a715
+notes: |
+  Sem bloqueio. Faz o que o CS-6 pede; não achei bug na cadeia, no limite de três devoluções,
+  nos sinais, na limpeza nem no `judge_once`, e nada de CS-7/8/9 entrou.
+
+  Conferido:
+  - `tests/run-all.sh --quick bench_bounce bench_judge bench_historical`: 32 de 32 arquivos, tudo verde.
+  - Primeira passada, número de devoluções e veredito final ficam em campos separados de
+    `bounces.json`; o teste declarado cobre `unproven, unproven, proven` e a parada na terceira.
+  - Sinais: cada sessão rearma o tratador; o `cleanup` os ignora e o registro da devolução e o
+    `bounces.json` são gravados ainda nessa janela, então uma devolução válida não se perde do estado.
+  - `judge_once`: recusa antes do lançamento continua sem deixar diretório, agora por sessão.
+  - O juiz recebe a devolução pelo mesmo `blind_commit`; o ramo `bench/<id>-<n>` não aparece para ele.
+  - A seção Breaks existe no relatório (cerca de 60 quebras). Não refiz. Não repeti a medição de
+    `--resume` no Claude Code real.
+
+  Notas (nenhuma precisa de conserto neste item):
+  - No braço A, `bounces` e `final_verdict` vêm do histórico mesmo quando o juiz de hoje deu `proven`
+    na primeira passada. O registro pode ter primeira passada `proven` com final `unproven`, ou com
+    devoluções maiores que zero. A especificação diz isso ao pé da letra; o CS-9 precisa tratar.
+  - `proof_history` (tests/eval/bench) lê todos os ramos menos `bench/*` e ordena pela data de autor.
+    Duas tentativas paralelas do mesmo item em ramos diferentes se intercalam e inflam `bounces`.
+  - `judged_already` reaproveita um julgamento válido do mesmo commit sem olhar o `--model`, a versão
+    do juiz nem `excluded_paths`. O `table` só barra a diferença de versão; fica para o CS-9.
+  - `resumable` roda antes do primeiro julgamento: construção inválida, config alterada ou árvore
+    sobrando recusam `judge --bounce` mesmo que a primeira passada fosse `proven`. Sem `--bounce`
+    o julgamento segue funcionando.

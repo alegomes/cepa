@@ -1,0 +1,82 @@
+schema_version: 1
+key: bench-6
+card: bench-6
+status: complete
+diff: 20713a67..c7b6a715
+audited_at: 2026-12-31T21:00:00-03:00
+audited_commit: c7b6a7152e3d30e915ed0047641819b8d67b4f7c
+criteria:
+  - id: CS-6
+    text: >
+      Quando a primeira passada não é `proven`, `bench judge --bounce` retoma a
+      sessão de construção com o texto do motivo que o juiz escreveu e julga de
+      novo, no máximo três vezes. O registro guarda o veredito da primeira
+      passada, o número de devoluções e o veredito final, sem que um sobrescreva
+      o outro. No braço A as devoluções e o veredito final vêm do histórico do
+      arquivo de prova, sem sessão nova.
+    altitude: cli
+    surface: "tests/eval/bench judge <build-id> --run <name> --bounce"
+    demonstrated_by:
+      test: tests/test_bench_bounce.py
+      layer: cli (subprocess of tests/eval/bench over a toy repo, fake builder and fake judge)
+    evidence: verified
+    run: >
+      At c7b6a715, foreground. `tests/run-all.sh --quick bench_bounce` -> 29 of
+      29 files, "tudo verde". `python3 tests/test_bench_bounce.py` -> exit 0, 139
+      "ok" lines, "all green". Regression: test_bench_judge_blind.py 102 ok,
+      test_bench_judge.py 536 ok, test_bench_rebuild.py 540 ok,
+      test_bench_historical.py 145 ok, test_bench_list.py 108 ok, all exit 0.
+      Full suite not run (belongs to the supervisor).
+    red_by_ordering: >
+      At 20713a67 the test file does not exist and tests/eval/bench has no
+      `--bounce` (0 occurrences). The old code was not executed.
+    sentences:
+      - sentence: "when the first pass is not proven, --bounce resumes the build session with the judge's text and judges again"
+        status: met
+        note: >
+          The resumed argv is the configuration's command plus `--resume sess-1`,
+          same directory, at the tip judged; the text is compared whole; each
+          later judging is blind like the first. needs-human counts as not
+          proven; first pass proven means no bounce.
+      - sentence: "at most three times"
+        status: met
+        note: >
+          Always-unproven judge: 3 bounces, 4 judgings, final unproven. A finished
+          chain launches nothing.
+      - sentence: "the record keeps first-pass verdict, number of bounces and final verdict, none overwriting another"
+        status: met
+        note: >
+          judgments/<id>/bounces.json compared whole; final is null until the chain
+          ends; kept across invalid judgment, invalid bounce and signals.
+      - sentence: "in arm A bounces and final verdict come from the proof file's git history, no new session"
+        status: met
+        note: >
+          Historical build: the fake builder is never called; count, final, order
+          by author date, stop at first proven, bench/* ignored, unreadable
+          versions invalid. The one session launched is the bench's judge for
+          the first pass, which is not a build session.
+      - sentence: "declared red test"
+        status: met
+        note: >
+          test_declared_red_test (unproven, unproven, proven; 2 bounces; builder
+          resumed twice with the text) and test_always_unproven (stops at 3).
+    notes:
+      - >
+        Not verified with a real session: that `claude -p ... --resume <id>` from
+        the recreated directory finds the session and reports the same session_id.
+        `claude --help` (2.1.358) lists --fork-session as the option that creates
+        a new id, and neither configuration disables session persistence. A
+        different id would make the bounce invalid, not pass silently.
+      - >
+        "At most three" counts valid bounces. An invalid or interrupted bounce
+        does not count, so rerunning the command can resume the session more than
+        three times in total.
+      - >
+        Arm A is not limited to three bounces and counts a bounce only when a later
+        version judged another commit (readings recorded in the spec and README).
+        first_pass_verdict is today's bench judge; repo_first_verdict is history's.
+      - >
+        proof_history run read-only over this repo's docs/proof: some items come
+        out INVALID because a version lacks `verdict` or a `head_commit` git has
+        (e.g. filas-fechadas-CS-4). Whether the client items of the experiment
+        have such files was not checked.
