@@ -358,4 +358,29 @@ first): the first-pass verdict and the redos of each arm (`needs-human` counts a
 not proven); or that it is discarded, which arm caused it and the two reasons; or
 what is missing. Of several constructions of an arm, the first with a valid build
 is shown. Then the number of items counted and, per arm, how many were proven at
-the first pass. The other measures and the decision (CS-9) are not there yet.
+the first pass. Last, the measures of each item and arm and the decision of section 8.4
+of `docs/strategy-is-cepa-worth-it.md`, or what keeps the rule from running.
+
+`--noise`, `--blind-read` and `--blind-answers` exclude each other, and all three
+are refused on mixed judge versions.
+
+### The blind read
+
+`bench table --run <name> --blind-read <folder> [--seed N]` prepares the owner's
+read of anonymous diffs and prints no table. It draws 4 items among those not
+discarded, with the first pass judged in `historical`, `build-solo` and
+`no-cepa`, and the three diffs obtainable. An item is left out, and said so, when
+one of its diffs or its item text contains `build-hex` or the name of a
+configuration of the run's key. The folder (new or empty, outside the bench home
+and this checkout) gets `1.diff` to `12.diff`, the three arms of the 4 items in
+shuffled order, and `form.md` with what was asked and an `answer:` line per diff.
+A diff is `base..head` of the build, excluded paths left out, as plain git writes
+it whatever the git configuration says. The key (seed and, per number, arm, build
+and item) goes to `<home>/<name>/blind-read.json`; a run with a key is not drawn
+again. Without `--seed` the seed is random, and it is always in the key.
+
+`bench table --run <name> --blind-answers <folder>/form.md` takes `yes`, `no`,
+`y`, `n`, `sim`, `não`, `nao` or `s`. It prints the normal table and then, outside
+the decision rule, how many of the 4 diffs of each arm would be merged. A
+missing, repeated, unknown, unanswered or unreadable number refuses the whole
+form, with no table.

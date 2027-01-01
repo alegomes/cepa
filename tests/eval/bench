@@ -8,7 +8,8 @@
     tests/eval/bench rebuild --all --run <name> [--timeout SEC]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
                      [--bounce] [--bounce-timeout SEC] [--no-redo]
-    tests/eval/bench table --run <name> [--noise]
+    tests/eval/bench table --run <name> [--noise | --blind-answers <file>
+                     | --blind-read <folder> [--seed N]]
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
 `<home>/<run>/list.json` with the first N delivered items every arm can be
@@ -89,6 +90,16 @@ instead, under the same refusal of mixed versions, the noise step: the two
 verdicts of each item or the commands that supply what is missing, then the
 outcome.
 
+`table --blind-read <folder>` is the owner's blind read (CS-10), and prints no
+table. It draws `BLIND_ITEMS` items among those not discarded, with the first pass
+judged in the three `ARMS`, every diff obtainable and no name of an arm or
+configuration in a diff or in the item text, and writes in the folder the
+`base..head` diff of each item in each arm, excluded paths left out, under
+shuffled numbers, and `form.md`. The key (seed and, per number, arm, build and
+item) goes to `<home>/<run>/blind-read.json`, once per run. `table
+--blind-answers <form>` prints the table and, after it, the yes answers per arm;
+they are outside the decision rule.
+
 Tests rewritten or removed are counted when the build is recorded, from the
 transcript of its session and of its subagents: each write or edit of a test file
 (`is_test`) after the first one of that path, and each `rm` or `git rm` of one
@@ -107,6 +118,7 @@ interrupted by signal N.
 """
 
 import argparse
+import collections
 import contextlib
 import datetime
 import fnmatch
@@ -116,6 +128,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import secrets
 import shlex
@@ -193,6 +206,11 @@ RETIRE_PCT = 70
 ALPHA = 0.05
 MEASURES = "measures, per item and arm:"
 MAX_BOUNCES = 3
+# The blind read (CS-10): the items drawn, each one in the three arms, and what
+# an answer of its form may be.
+BLIND_ITEMS = 4
+YES = ("yes", "y", "sim", "s")
+NO = ("no", "n", "não", "nao")
 # The phrases of `USAGE_LIMIT` in `common/bin/cepa-run`: keep them in step.
 USAGE_LIMIT = re.compile(
     r"(?:you'?ve|you have)\s+(?:hit|reached)\s+your\s+[\w\s-]{0,24}\blimit\b"
@@ -2386,14 +2404,217 @@ def say_noise(step):
     tell(f"noise step: {count}", "stdout")
 
 
+def plain_env():
+    """The environment without what the user or the machine tell git."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               GIT_ATTR_NOSYSTEM="1")
+    return env
+
+
+def first_pass_diff(bare, record, excluded):
+    """The bytes of `base_commit..head_commit` of the build record over what the
+    judge sees, or None. Read through the empty repo `bare`, which borrows the
+    objects of the record's repo: no config nor attribute of the user, the
+    machine or that repo changes a byte."""
+    repo, base, head = (record.get(k) for k in ("repo", "base_commit",
+                                                "head_commit"))
+    if not all(isinstance(v, str) and v for v in (repo, base, head)):
+        return None
+    if not all(re.fullmatch(r"[0-9a-fA-F]{7,64}", v) for v in (base, head)):
+        return None  # anything else could be read as an option
+    env = plain_env()
+    objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path",
+                  "objects", env=env)
+    # Empty when `repo` is none: the diff below fails.
+    env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = objects.stdout.rstrip("\n")
+    p = subprocess.run(
+        ["git", "-C", bare, "-c", f"core.attributesFile={os.devnull}", "diff-tree",
+         "-p", "--full-index", base, head, "--", *judged_paths(excluded)],
+        capture_output=True, env=env)
+    return None if p.returncode else p.stdout
+
+
+def blind_candidates(root, items, found):
+    """([(item id, its text, {arm: (build id, diff)})] of the items the blind
+    read may draw, in the order of the list; why each of the others is out)."""
+    key = root / "key.jsonl"
+    # The three `ARMS` are in the key of every run that has an eligible item.
+    names = ["build-hex",
+             *(line.get("config")
+               for line in events_of(key.read_bytes() if key.is_file() else b""))]
+    names = {n.lower().encode() for n in names if isinstance(n, str) and n}
+    excluded = excluded_paths(root)
+    eligible, out = [], []
+    scratch = Path("/tmp/cepa-bench")
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as bare:
+        git(bare, "init", "--quiet", "--bare", "--template=", env=plain_env())
+        for entry in items:
+            item = entry["id"]
+            try:
+                if discarded(found, item):
+                    raise NotEligible("discarded")
+                arms = {}
+                for arm in ARMS:
+                    made, what = arm_state(found, item, arm)
+                    if not made:
+                        raise NotEligible(f"{arm} lacks {what}")
+                    record = read_record(root / "builds" / f"{made['build']}.json")
+                    diff = first_pass_diff(bare, record, excluded)
+                    if diff is None:
+                        raise NotEligible(f"the diff of {arm} cannot be obtained")
+                    arms[arm] = made["build"], diff
+                text = entry.get("item_text")
+                if not isinstance(text, str) or not text.strip():
+                    raise NotEligible("no item text")
+                shown = [text.encode(errors="replace"),
+                         *(diff for _, diff in arms.values())]
+                # The reason names no arm: it must not tell whose diff it was.
+                if any(name in blob.lower() for name in names for blob in shown):
+                    raise NotEligible("a name of an arm or configuration is in its "
+                                      "item text or in one of its diffs")
+                eligible.append((item, text, arms))
+            except NotEligible as e:
+                out.append(f"item {item} left out: {e}")
+    return eligible, out
+
+
+def within(path, top):
+    """Whether `path` is `top` or below it, by the files and not by the spelling:
+    through symlinks, and in a file system that ignores case."""
+    path = path.resolve()
+    return top.is_dir() and any(p.exists() and p.samefile(top)
+                                for p in (path, *path.parents))
+
+
+def blind_form(slots):
+    """The form of the diffs `slots`, [(item text, diff)] by number."""
+    out = ["# Blind read", "",
+           "Read each diff and answer its question: write `yes` or `no` after "
+           "`answer:`.", ""]
+    for n, (text, diff) in enumerate(slots, 1):
+        out += [f"## {n}.diff", "", "What was asked:", "",
+                *(f"> {line}" for line in text.splitlines()), ""]
+        if not diff:
+            out += ["Note: this diff is empty.", ""]
+        out += ["Would I merge this as is?", "", "answer: ", ""]
+    return "\n".join(out).encode()
+
+
+def blind_read(home, args, items, found):
+    """`table --blind-read`: every read and check, then the diffs and the form,
+    and the key last."""
+    key = home / args.run / "blind-read.json"
+    folder = Path(args.blind_read)
+    if os.path.lexists(key):
+        raise Refused(f"the key {key} already exists: a second draw would orphan "
+                      "the first form; remove it to draw again")
+    if os.path.lexists(folder) and not folder.is_dir():
+        raise Refused(f"{folder} is not a folder")
+    folder = folder.resolve()
+    if within(key, folder):
+        raise Refused(f"the key would be inside {folder}: give a folder apart from "
+                      "the bench home")
+    if within(folder, CEPA):
+        raise Refused(f"{folder} is inside this Cepa checkout: client code must not "
+                      "enter this repo")
+    if folder.is_dir() and any(folder.iterdir()):
+        raise Refused(f"{folder} is not empty")
+    eligible, out = blind_candidates(home / args.run, items, found)
+    if len(eligible) < BLIND_ITEMS:
+        raise Refused(f"only {len(eligible)} eligible item(s), a draw takes "
+                      f"{BLIND_ITEMS}: {'; '.join(out)}")
+    seed = secrets.randbits(32) if args.seed is None else args.seed
+    rng = random.Random(seed)
+    slots = [(item, text, arm, *arms[arm])
+             for item, text, arms in rng.sample(eligible, BLIND_ITEMS)
+             for arm in ARMS]
+    rng.shuffle(slots)
+    form = blind_form([(text, diff) for _, text, _, _, diff in slots])
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, (*_, diff) in enumerate(slots, 1):
+        (folder / f"{n}.diff").write_bytes(diff)
+    (folder / "form.md").write_bytes(form)
+    write_json(key, {"seed": seed, "diffs": {
+        str(n): {"arm": arm, "build": build, "item": item}
+        for n, (item, _, arm, build, _) in enumerate(slots, 1)}})
+    tell("\n".join([
+        *out, f"{len(slots)} diffs and form.md are in {folder}",
+        f"{BLIND_ITEMS} items drawn from {len(eligible)} eligible of {len(items)} "
+        "in the list",
+        f"fill form.md, then: bench table --run {args.run} --blind-answers "
+        f"{shlex.quote(str(folder / 'form.md'))}"]), "stdout")
+    return 0
+
+
+def blind_answers(root, path):
+    """{arm: how many of its diffs the filled form at `path` would merge}. Any
+    number missing, repeated, unknown, unanswered or unreadable refuses it all."""
+    key = root / "blind-read.json"
+    if not key.is_file():
+        raise Refused(f"there is no key {key}: draw with `table --blind-read`")
+    numbers = range(1, BLIND_ITEMS * len(ARMS) + 1)
+    try:
+        diffs = json.loads(key.read_text(encoding="utf-8"))["diffs"]
+        arms = {n: diffs[str(n)]["arm"] for n in numbers}
+        if (len(diffs) != len(numbers)
+                or collections.Counter(arms.values())
+                != dict.fromkeys(ARMS, BLIND_ITEMS)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise Refused(f"the key {key} is malformed") from None
+    seen, said, stray = collections.Counter(), {}, False
+    number = None
+    for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+        # The quoted item text starts with `>`: it matches neither.
+        heading = re.fullmatch(r"\s*## ([0-9]+)\.diff\s*", line)
+        answer = re.match(r"\s*answer\s*:(.*)", line)
+        if heading:
+            number = int(heading.group(1))
+            seen[number] += 1
+        elif answer and number is None:
+            stray = True
+        elif answer:
+            said.setdefault(number, []).append(answer.group(1).strip().lower())
+    problems = ["an `answer:` line is before the first section"] if stray else []
+    for n in sorted({*numbers, *seen}):
+        values = said.get(n, [])
+        if n not in numbers:
+            what = "unknown"
+        elif not seen[n]:
+            what = "missing"
+        elif seen[n] > 1 or len(values) > 1:
+            what = "repeated"
+        elif not values or not values[0]:
+            what = "unanswered"
+        elif values[0] not in (*YES, *NO):
+            what = "unreadable"
+        else:
+            continue
+        problems.append(f"{n} is {what}")
+    if problems:
+        raise Refused(f"in {path}: {'; '.join(problems)}")
+    return {arm: sum(said[n][0] in YES for n in numbers if arms[n] == arm)
+            for arm in ARMS}
+
+
 def table(args):
     """The gate on the judge's version, then the noise step, or the first pass of
-    each item and arm, their measures and the decision of CS-9."""
+    each item and arm, their measures and the decision of CS-9; or the blind read
+    of CS-10, drawn or added after the table."""
+    if args.seed is not None and args.blind_read is None:
+        raise Refused("--seed goes with --blind-read")
     home = bench_home()
     items = frozen_list(home, args.run)["items"]
     root = home / args.run / "judgments"
     used = judge_versions(root)
     found = constructions(home / args.run)
+    if args.blind_read is not None:
+        return blind_read(home, args, items, found)
+    # All of the form before the first line: a bad one gives no table.
+    merged = (None if args.blind_answers is None
+              else blind_answers(home / args.run, args.blind_answers))
     if (not args.noise and not used
             and not any(discarded(found, i["id"]) for i in items)):
         raise Refused(f"no valid judgment in {root}")
@@ -2411,6 +2632,11 @@ def table(args):
         measured = measures(home / args.run, items, arms, found, excluded)
         decided = decision(home / args.run, items, found)
         tell("\n".join([*measured, *decided]), "stdout")
+    if merged:
+        tell("\n".join([
+            "blind read, outside the decision rule:",
+            *(f"  {arm}: {yes} of {BLIND_ITEMS} would be merged as is"
+              for arm, yes in merged.items())]), "stdout")
     return 0
 
 
@@ -2493,13 +2719,18 @@ def bounced_cost(root, arm, record, chain):
     return cost if done or cost == "unknown" else f"{cost} (chain not finished)"
 
 
+def judged_paths(excluded):
+    """The pathspecs of a diff over what the judge sees."""
+    return [".", *(f":(exclude,top,literal){path}" for path in excluded)]
+
+
 def diff_lines(repo, base, head, excluded):
     """The two lines of the size of the diff, over the paths the judge sees."""
     unknown = ["diff: unknown", "test lines per code line: unknown"]
     if not all(isinstance(v, str) and v for v in (repo, base, head)):
         return unknown
-    p = git(repo, "diff", "--numstat", "-z", "--no-renames", base, head, "--", ".",
-            *(f":(exclude,top,literal){path}" for path in excluded))
+    p = git(repo, "diff", "--numstat", "-z", "--no-renames", base, head, "--",
+            *judged_paths(excluded))
     if p.returncode:
         return unknown
     files = [entry.split("\t", 2) for entry in p.stdout.split("\0") if entry]
@@ -2727,8 +2958,17 @@ def main():
     p.set_defaults(func=judge, launched=False)
     p = commands.add_parser("table", help="check the judgments of a run")
     p.add_argument("--run", required=True, help="name of the bench run")
-    p.add_argument("--noise", action="store_true",
-                   help="print the noise step that holds `rebuild --all` back")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--noise", action="store_true",
+                      help="print the noise step that holds `rebuild --all` back")
+    mode.add_argument("--blind-read", metavar="FOLDER",
+                      help="write 12 anonymous first-pass diffs and a form in FOLDER")
+    mode.add_argument("--blind-answers", metavar="FILE",
+                      help="add the answers of the filled form to the table, "
+                           "outside the decision")
+    p.add_argument("--seed", type=int,
+                   help="seed of the draw of --blind-read (default: a random one, "
+                        "kept in the key)")
     p.set_defaults(func=table, launched=False)
     out, err = io.StringIO(), io.StringIO()  # the help and the usage
     try:
