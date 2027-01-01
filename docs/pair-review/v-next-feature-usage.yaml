@@ -1,38 +1,31 @@
 id: v-next-feature-usage
 verdict: OK-WITH-NOTES
-reviewed_commit: 11d25641..90c42fdd
+reviewed_commit: 11d25641..fcb6bfee
 base_commit: 11d25641
 notes: |
-  Second round, over base..HEAD. The first round (NEEDS-FIX, findings 1 to 8) is this file at d80e9afe.
+  Third round. Reviewed `git diff 90c42fdd HEAD` on top of the earlier rounds (this file at d80e9afe and
+  13f04d1a). No note needs a fix.
 
-  `tests/run-all.sh features_usage`: 1 file, green. A --dry-run reproduces the committed table except for
-  ledger counts that grew since it was written. The builder's report has the Breaks section (as stated by
-  the orchestrator; 24 rules broken). Scope stayed tight. No real claude was called.
+  `tests/run-all.sh features_usage` in the foreground: 1 file, green. The builder's Breaks section (as
+  stated by the orchestrator: the 44 perturbations of the proof at 13f04d1a plus the new rules, all red)
+  was not redone. No real claude was called.
 
-  Findings 1 to 3 are fixed:
-  1. no-direct-main now declares hook_refusal where hook=no-direct-main, which matches the emitter.
-  2. "recorded since" now looks at the fields: reasons 2026-12-28, level 2026-12-27.
-  3. run-owner-questions: 26 of 56 launches (46.4%), recounted from the run records; the note says what
-     is left out.
+  pointed(): the block regex consumes blank, indented and comment lines and stops at the next column-0
+  key; one newline per repetition, so no backtracking blow-up. A CRLF header keeps CRLF, on insert and on
+  replace. When the regex picks a bad place (flow mapping closed at column 0, a value continued on the next
+  line) the reload comparison refuses, and it runs over every sheet before the first write.
+  --days limit, RecursionError and non-text `sessao`: correct.
 
-  No bug found in {min: N}, note, dating by field, NEVER RECORDED for a field, the refusal with no wego-*
-  run record in the window, or the no-model/no-network test.
+  Tests do not write into the real docs/features nor read the real ledger: every run passes --root,
+  --runs-root and CEPA_TELEMETRY_DIR to temporary folders; test_defaults runs a copy of the two scripts
+  with a temporary HOME; test_real_sheets only reads the sheets.
 
-  Notes checked against common/bin/cepa-run and the records:
-  - queue-run: correct. cepa-run opens `claude -p "/common:queue-run <queue> --max 1"` per item; 350
-    prompts against 344 item_start and 341 item_end.
-  - run-review-and-close: correct but partial. The reviews start by themselves (analyze_run; 43 prompts,
-    43 analise events). So do the closing sessions on a terminal (open_closing_session, 21 prompts), which
-    the note does not mention, so they read as the owner's. Suggested text: "includes the reviews and
-    closing sessions that the run opens by itself".
+  Earlier note A (sentences made false by 05f3329a) and the run-review-and-close note are fixed. A
+  --dry-run differs from the committed table only in ledger counts that grew.
 
-  Notes, no fix required for this item:
-  A. Sentences made false by 05f3329a (hook_refusal), none used by the table: bounce-reasons use_source
-     (contradicts the measure of the same sheet), jira-write-lock lines 8 and 24 (contradict its own new
-     use_source), session-modes evidence, spec-interview and handoff next_version_note. The two
-     next_version_note about refusals and the jira one can steer a keep/cut/port decision, so they are
-     worth one follow-up item.
-  B. `note` rejects "\n" only; a carriage return in a YAML double-quoted note would pass and break the row.
-     No current sheet has one.
-  C. bin/features-index.py refuses in this worktree because tests/eval/results/ (evaluation-suite.md) does
-     not exist here. Not caused by the fix commit.
+  Notes, no fix required:
+  B. Still open: `note` rejects "\n" only, a carriage return in a double-quoted note would pass and break
+     the table row. No current sheet has one.
+  C. Carried from the second round, not rechecked: bin/features-index.py refuses in this worktree because
+     tests/eval/results/ does not exist here.
+  D. --dry-run does not run the header check, so a sheet the real run would refuse passes the dry run.
