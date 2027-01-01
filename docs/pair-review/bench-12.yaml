@@ -1,7 +1,26 @@
 id: bench-12
 verdict: OK-WITH-NOTES
-reviewed_commit: 9179a896..a1fbcf61
+reviewed_commit: 9179a896..11d27fc0
 notes: |
+  TERCEIRA PASSADA, head 11d27fc0 (`git diff a1fbcf61 11d27fc0 -- tests`). OK-WITH-NOTES: uma nota
+  pequena em test_help (abaixo). So tests/test_bench_data_stays_out.py mudou em tests/; escopo contido.
+  - Nenhuma assercao enfraquecida. As recusas deixaram de comparar o comeco (ou um trecho) da
+    mensagem e passaram a comparar exit, stdout e stderr inteiros. O caso da pasta da corrida como
+    link, antes so com `list`, agora roda os seis comandos, `list` incluido.
+  - Os casos novos podem ficar vermelhos, por leitura: tirar o run de bench_home em um comando passa
+    da recusa e muda o stderr; tirar a arvore ou o conselho muda a mensagem inteira; em
+    test_order_of_what_is_lacking a ordem esperada (no-cepa, historical, build-solo) difere da
+    ordenada. Nao refiz as breaks; a lista Breaks veio do autor pelo orquestrador.
+  - `tests/run-all.sh --quick bench_data`: 29 de 29 arquivos, tudo verde. Suite inteira nao rodada.
+  NOTA, reproduzida: test_help da vermelho falso quando o ambiente tem FORCE_COLOR=1
+  (`FORCE_COLOR=1 tests/run-all.sh --quick bench_data`: 1 falha, "help: --aggregate is what may go to
+  docs/"). O argparse do Python 3.14 poe codigos de cor entre `--aggregate` e o texto. Sem a variavel
+  passa. Conserto de uma linha, se for mexer: no subprocess.run de test_help,
+  `env={**os.environ, "PYTHON_COLORS": "0"}` (nao testado).
+  Sem exigir conserto: test_order_of_what_is_lacking fixa uma ordem que a spec e o README nao
+  prometem (so o docstring do teste a declara); mudar a ordem de proposito exigira mudar o caso.
+  docs/proof/bench-12.yaml ainda diz unproven em 936039ba; quem prova de novo e o proof-reviewer.
+
   SEGUNDA PASSADA, commit a1fbcf61 (sobre 6efa0bc7). OK-WITH-NOTES: nada a consertar. Os dois itens
   de CONSERTAR da primeira passada estao respondidos.
   1. README: a secao "## Bench: client data stays out of this repo" esta agora logo antes de
