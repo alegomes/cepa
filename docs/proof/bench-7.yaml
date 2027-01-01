@@ -3,9 +3,9 @@ card: bench-7
 verdict: unproven
 unproven_reasons: [surviving-perturbation, vacuous-test]
 proof_level: full
-reviewed_at: 2026-12-31T23:24:00-03:00
+reviewed_at: 2027-01-01T00:41:00-03:00
 base_commit: 1d1fb03f
-head_commit: 1429df0fa1981be8562ff579938ab5e8767b9301   # last commit with code or tests: 391a8e51
+head_commit: d6fccabe0ef230fd90d0d26f47682e2979fcb1b0   # last commit with code or tests: b59fad3b
 issue_type: Feature
 scope:
   changed_classes:
@@ -22,32 +22,30 @@ levels:
     perturbation:
       status: survived
       results:
-        - "cepa mutate bench-7 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 149 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
-        - "not_mutated, records, docs and a spec note that change no behaviour of the command: .claude/acceptance/bench-7.yaml:1-110 docs/pair-review/bench-7.yaml:1-19 docs/pair-review/bench-7.yaml:21-27 docs/pair-review/bench-7.yaml:29-35 docs/spec/bancada-de-medicao.md:153-157 docs/spec/bancada-de-medicao.md:164"
-        - "GREEN, throwaway worktree at 1429df0f under cepa isolate: tests/run-all.sh --quick bench_ -> 35 de 35, tudo verde."
-        - "Manual: 85 breaks, one at a time in four throwaway worktrees, test_bench_validity first, survivors then against rebuild, bounce, judge, historical and judge_blind. 75 RED, 10 survived all six files."
-        - "Killed only outside validity (3 of the 75): abspath removed (rebuild, 'a program by a relative path'); build_once timeout fixed at 7200 (rebuild, test_timeout); table say_items without `if arms` (judge_blind, 'table, one version')."
-        - "SURVIVED, missing test -- tests/eval/bench:952 `if reasons and said[\"limited\"]` -> `if said[\"limited\"]` (judge): a judging that ended well with a rejected rate_limit_event would become invalid and spend the redo. Caught by: valid proof plus that event in the judge stream, expect `valid verdict=proven`, exit 0."
-        - "SURVIVED, missing test -- tests/eval/bench:1402 `return invalid, judgment` -> keep counting invalid judgments after the first valid one: a later invalid judging of a judged build would discard the item. Caught by: build, invalid judging, valid redo, one more invalid judging, expect `item IT-1: counted` in table."
-        - "SURVIVED, missing test -- tests/eval/bench:1574 arm_signals() of build_once moved to once before the `while True` of rebuild: SIGTERM during the redo would be ignored (cleanup left SIG_IGN). Caught by: first build rc 3, second sleeps, SIGTERM, expect exit 143."
-        - "SURVIVED, missing test -- tests/eval/bench:756 `limited = limited or (...)` -> `limited = (...)`: a later allowed event erases a rejected one and the redo runs into the same limit. Caught by: stream with rejected then allowed on a failing build, expect one launch and the usage limit reason."
-        - "SURVIVED, missing test -- tests/eval/bench:135 alternative `usage limit reached` of USAGE_LIMIT removed. Caught by: error result text 'Claude AI usage limit reached|1700000000', expect the redo to wait."
-        - "SURVIVED, missing test -- tests/eval/bench:136 alternative `limit reached . resets` of USAGE_LIMIT removed. Caught by: error result text '5-hour limit reached · resets 4pm', expect the redo to wait."
-        - "SURVIVED, missing test (output only) -- tests/eval/bench:1978 `verdict == \"needs-human\"` -> `verdict != \"proven\"`: an unproven line would also say '(not proven)'. Caught by: a counted item with an unproven judgment, expect the exact line '  - toy: unproven, redos=0'."
-        - "The seven cases above were written as a throwaway file (not committed): all green on the unperturbed code, and each is RED on its break. No defect in the code."
-        - "SURVIVED, equivalent -- tests/eval/bench:1660 `judgment[\"valid\"] or` removed: a valid judgment is the first valid one of judged_tip, so `if first: return` returns the same."
+        - "Second proof. First one (1429df0f): seven breaks no test caught. tests/eval/bench is unchanged since (git diff 1429df0f..HEAD -- tests/eval/bench is empty); tests/test_bench_validity.py only gained cases (one addition to the fake judge, a sleep that is off by default)."
+        - "cepa mutate bench-7 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 215 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records, docs and a spec note that change no behaviour of the command: .claude/acceptance/bench-7.yaml:1-111 docs/pair-review/bench-7.yaml:1-16 docs/pair-review/bench-7.yaml:18-32 docs/pair-review/bench-7.yaml:34-40 docs/pair-review/bench-7.yaml:42-48 docs/proof/bench-7.yaml:1-53 docs/spec/bancada-de-medicao.md:153-157 docs/spec/bancada-de-medicao.md:164"
+        - "GREEN, throwaway worktree at d6fccabe under cepa-isolate: validity 124 ok, rebuild 541, bounce 152, judge 537, historical 145, judge_blind 102, 0 failures."
+        - "144 manual breaks of the changed lines, four throwaway worktrees, test_bench_validity first, its survivors against the other five files: 137 RED, 7 SURVIVED (listed below: 3 missing tests, 4 breaks with no change of behaviour on two lines of one kind and two others). One earlier round of runs overlapped in the same trees and was discarded; the numbers are of the clean rerun."
+        - "The seven survivors of the first proof that had no test are now RED in validity: :952, :1402, :1574 (arm_signals), :756, :135, :136, :1978. The one that changed a message only (:1384) is RED too."
+        - "Killed only outside validity: abspath removed :1535 (rebuild, 'a program by a relative path'); build_once timeout fixed at 7200 :1576 (rebuild, test_timeout); table say_items without `if arms` :1939 (judge_blind); say_judgment of a later bounce pass :1869 (bounce); str() of the result text :780 (rebuild)."
+        - "SURVIVED all six files, missing test -- tests/eval/bench:1965 `any(kind == \"judgment\" ...)` -> `made[\"invalid\"]`: a build that was redone and is not judged yet would be shown as 'missing the redo of the judgment' instead of 'missing the judgment', so the table would say a judging was already invalid when none ran. Caught by: build rc 3, valid redo, no judging (another item judged), expect `  - toy: missing the judgment`."
+        - "SURVIVED all six files, missing test -- tests/eval/bench:1953 `'; '.join(reasons)` -> `reasons[0]`: a discarded item would show only the first reason of each invalidity. Every discard in the tests has one reason per invalidity. Caught by: two builds cut by the usage limit (four reasons each), expect all four on each `  - build:` line."
+        - "SURVIVED all six files, missing test -- tests/eval/bench:1394 `sorted(...)` -> `list(...)`: judgment directories come in name order, so 10 is read before 2 and an earlier invalid judging is not counted. Needs ten judgings of one build (interrupted ones count), so narrow. Caught by: invalid judging at number 2, valid at number 10, expect `redos=1` (got redos=0 on the break)."
+        - "The three cases above were run as a throwaway file (not committed): all green on the unperturbed code, and each RED on its break. No defect in the code."
+        - "SURVIVED, equivalent -- tests/eval/bench:1660 `judgment[\"valid\"] or` removed (run twice, two spellings of the same break): a valid judgment is on disk, judged_tip finds a first valid one and `if first: return` returns the same."
         - "SURVIVED, equivalent -- tests/eval/bench:1979 redos=len(invalid) -> int(bool(invalid)): a counted item has at most one invalidity per construction."
-        - "SURVIVED, cosmetic -- tests/eval/bench:1384 `except (OSError, ValueError)` -> `except ValueError` in read_record: main() still refuses with exit 2 and the path; only the wording differs."
+        - "SURVIVED, equivalent -- tests/eval/bench:1529 `program = None` -> `program = \"\"`: only `historical` keeps that value, and it never reads it."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (75 of 85). The survivors are finer distinctions inside executed lines, reported under l3."
+    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (137 of 144). The survivors are finer distinctions inside executed lines, reported under l3."
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: "real command, throwaway tree. stopped_by as list, mapping, bool, null, empty, int, 'NONE', 'none ', self-referencing anchor, python tag, block scalar, lone surrogate, NUL: each judged twice, invalid, null on record, table rc 0, no traceback. key.jsonl with non-UTF8 bytes, 100000 nested brackets, id with newline, null id, 5000-char id, truncated line: skipped, judge rc 0. Item ids with space, accents, quote, U+2028, '../x', 300 chars: rebuild rc 0 ('-x' is refused by argparse). judgment.json truncated or a list: table and judge refuse with rc 2 and the path. invalid_reasons null or ints, hand-written (bench writes only lists of strings): table rc 2 'refused: TypeError', no path; not a finding."
+    run: "carried from the first proof at 1429df0f, tests/eval/bench unchanged since. Real command, throwaway tree: stopped_by of many shapes (judged twice, invalid, null on record, table rc 0, no traceback); hostile key.jsonl lines skipped; item ids with space, accents, quote, U+2028, '../x', 300 chars accepted; judgment.json truncated or a list refused with rc 2 and the path."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN. No defect found. Seven breaks of changed behaviour leave all six covering files green: limit of a judging that ended well, later invalid judging of a judged build, SIGTERM during the redo, rejected-then-allowed event, two usage-limit phrases, and the '(not proven)' note. Each needs one case in tests/test_bench_validity.py. Not run: full suite (supervisor), any real claude session; whether the real judge writes stopped_by stays unverified."
+routing_reason: "UNPROVEN. No defect found. The seven cases of the first proof are closed. Three breaks of changed lines of `table` and judged_tip leave all six covering files green: 'missing the judgment' after a redone build, several reasons of a discarded item, and numeric order of judgment directories (ten or more). Each needs one case in tests/test_bench_validity.py. Not run: full suite (supervisor), any real claude session; whether the real judge writes stopped_by stays unverified."
