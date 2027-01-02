@@ -1,0 +1,244 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/conversa-da-fila-antes-do-run.md (feedback fb-20270102-2)
+# Escrito em: 2027-01-02
+
+schema_version: 2
+mode: single-track
+queue: conversa-da-fila-antes-do-run
+source: docs/spec/conversa-da-fila-antes-do-run.md (feedback fb-20270102-2)
+blocks:
+- id: A
+  name: porta e leitura
+  objective: o comando abre a sessão e a leitura devolve as dúvidas de cada item
+    aberto
+- id: B
+  name: gravação das respostas
+  objective: a resposta do dono e a dúvida deixada para depois ficam gravadas nos
+    itens
+- id: C
+  name: largada do cepa run
+  objective: a largada respeita a conversa e avisa o que falta conversar
+- id: D
+  name: alcance, fecho e comando de barra
+  objective: bloco e todas as filas, a lista final por item e o texto que conduz
+    a conversa
+items:
+- id: CS-1
+  title: '`cepa queue discuss <fila>` abre a sessão de chat já no comando de barra,
+    e sem terminal só mostra o comando'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com um
+    `claude` falso no PATH que grava os argumentos recebidos, `cepa queue discuss
+    f` num terminal chama o falso com `/common:queue-discuss f`; sem terminal, sai
+    com código diferente de zero, não chama o falso e imprime `/common:queue-discuss
+    f`; hoje `cepa queue discuss` sai com "invalid usage" e `cepa queue --help`
+    não lista `discuss`. · exigências de teste desde a primeira rodada: teste que
+    fica vermelho para cada ramo de erro e cada catch do diff; teste que fica vermelho
+    para cada linha de comportamento alterada; teste com entrada malformada para
+    cada entrada nova · fora do aceite: o que os outros critérios da especificação
+    cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: a leitura cobre todo item aberto e devolve as dúvidas dos cinco tipos,
+    na ordem da fila
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com o item A `pending`, o item B `pending` com `blocked_by: [A]`, o item
+    C `done` e o item D com `human_pending` aberto, e um leitor falso (variável
+    de ambiente, como o `CEPA_RUN_READER` da largada) que devolve `decisao` para
+    A e `criterio-ambiguo` para B, `cepa queue discuss f --read --json` devolve,
+    nesta ordem, a dúvida de A, a de B e a `rota-gravada` de D, e nada de C; os
+    tipos aceitos são `rota-gravada`, `pre-condicao`, `preferencia`, `decisao` e
+    `criterio-ambiguo`; hoje o subcomando não existe. · exigências de teste desde
+    a primeira rodada: teste que fica vermelho para cada ramo de erro e cada catch
+    do diff; teste que fica vermelho para cada linha de comportamento alterada;
+    teste com entrada malformada para cada entrada nova · fora do aceite: o que
+    os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: a segunda leitura só lê o item nunca conversado ou cujo texto mudou
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: depois
+    de uma leitura que marcou A e B como conversados, com o título de B editado
+    no `queue.yaml` e um item E novo, a segunda chamada de `cepa queue discuss f
+    --read --json` aciona o leitor falso para B e E e não para A (o falso grava
+    os ids que recebeu); hoje não há marca nem leitura. · exigências de teste desde
+    a primeira rodada: teste que fica vermelho para cada ramo de erro e cada catch
+    do diff; teste que fica vermelho para cada linha de comportamento alterada;
+    teste com entrada malformada para cada entrada nova · fora do aceite: o que
+    os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: uma resposta do dono é gravada de uma vez em todos os itens que têm a mesma
+    dúvida
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com as
+    palavras "sim, apaga o arquivo antigo" num prompt do registro da sessão, `cepa
+    queue discuss f --record --items A,B --question "Apago o arquivo antigo?" --from-chat
+    "sim, apaga o arquivo antigo"` grava a mesma entrada em `owner_answers` de A
+    e de B, marca a dúvida como respondida em `discussed` dos dois e faz um commit
+    só da fila; hoje a gravação em vários itens exige uma chamada de `cepa queue
+    answer` por item e o item precisa estar adiado. · exigências de teste desde
+    a primeira rodada: teste que fica vermelho para cada ramo de erro e cada catch
+    do diff; teste que fica vermelho para cada linha de comportamento alterada;
+    teste com entrada malformada para cada entrada nova · fora do aceite: o que
+    os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-5
+  title: o agente não responde pelo dono
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a mesma
+    chamada do CS-4 com um texto em `--from-chat` que não está em nenhum prompt
+    do registro da sessão sai com código diferente de zero e não altera o `queue.yaml`;
+    hoje o subcomando não existe. · exigências de teste desde a primeira rodada:
+    teste que fica vermelho para cada ramo de erro e cada catch do diff; teste que
+    fica vermelho para cada linha de comportamento alterada; teste com entrada malformada
+    para cada entrada nova · fora do aceite: o que os outros critérios da especificação
+    cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-6
+  title: dúvida deixada para depois segura o item ou o deixa rodar conforme o tipo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    queue discuss f --later --items A --kind decisao --question "Mantenho os dois
+    formatos?" --if-yes "..." --if-no "..."` deixa A com `human_pending` aberto
+    e a pergunta fechada, e `cepa queue batch f` passa a adiar A; a mesma chamada
+    com `--kind preferencia --default "ordem alfabética"` no item B não abre rota,
+    grava a escolha em `discussed` e `cepa queue batch f` mantém B executável; `--kind
+    pre-condicao` e `--kind criterio-ambiguo` se comportam como `decisao`; hoje
+    o subcomando não existe. · exigências de teste desde a primeira rodada: teste
+    que fica vermelho para cada ramo de erro e cada catch do diff; teste que fica
+    vermelho para cada linha de comportamento alterada; teste com entrada malformada
+    para cada entrada nova · fora do aceite: o que os outros critérios da especificação
+    cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-7
+  title: na largada do `cepa run`, o item conversado e inalterado só é conferido
+    no que muda com o tempo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com o item Y conversado e inalterado e o item Z nunca conversado, e um
+    leitor falso que devolve `preferencia` para qualquer item e grava o que recebeu,
+    a largada entrega Y ao leitor com a tarefa "só pré-condição" e Z com a tarefa
+    de hoje, o painel mostra a preferência de Z e não a de Y, e nenhuma pergunta
+    com resposta em `owner_answers` aparece; hoje Y e Z recebem a mesma leitura
+    e as duas preferências aparecem. · exigências de teste desde a primeira rodada:
+    teste que fica vermelho para cada ramo de erro e cada catch do diff; teste que
+    fica vermelho para cada linha de comportamento alterada; teste com entrada malformada
+    para cada entrada nova · fora do aceite: o que os outros critérios da especificação
+    cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-8
+  title: o item cujo texto mudou depois da conversa volta a ser lido por inteiro
+    na largada
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com o
+    item Y conversado e depois com o porquê editado no `queue.yaml`, a largada entrega
+    Y ao leitor falso com a tarefa de hoje, e a contagem de nunca conversados inclui
+    Y; hoje não há marca para comparar. · exigências de teste desde a primeira rodada:
+    teste que fica vermelho para cada ramo de erro e cada catch do diff; teste que
+    fica vermelho para cada linha de comportamento alterada; teste com entrada malformada
+    para cada entrada nova · fora do aceite: o que os outros critérios da especificação
+    cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-9
+  title: a largada do `cepa run` diz quantos itens nunca foram conversados e como
+    conversar, sem barrar
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com 3 itens `pending`, 1 deles conversado, `cepa run f --for 1h --dry-run`
+    imprime uma linha com "2" e `cepa queue discuss f` e sai com código 0; com `--all`,
+    a linha sai uma vez por fila que tem item nunca conversado; com os 3 conversados,
+    a linha não sai; hoje a largada não imprime a linha. · exigências de teste desde
+    a primeira rodada: teste que fica vermelho para cada ramo de erro e cada catch
+    do diff; teste que fica vermelho para cada linha de comportamento alterada;
+    teste com entrada malformada para cada entrada nova · fora do aceite: o que
+    os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-10
+  title: 'o alcance segue a chamada: um bloco, ou todas as filas na ordem do `cepa
+    run --all`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com os blocos A (itens 1 e 2) e B (item 3), `cepa queue discuss f --block
+    A --read --json` aciona o leitor falso só para 1 e 2; num repositório com as
+    filas f e g, `cepa queue discuss --all --read --json` devolve as dúvidas agrupadas
+    por fila, na mesma ordem de filas que `cepa queue ready` imprime; hoje o subcomando
+    não existe. · exigências de teste desde a primeira rodada: teste que fica vermelho
+    para cada ramo de erro e cada catch do diff; teste que fica vermelho para cada
+    linha de comportamento alterada; teste com entrada malformada para cada entrada
+    nova · fora do aceite: o que os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: D
+- id: CS-11
+  title: a conversa fecha com a situação de cada item
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: depois
+    de uma resposta gravada em A (CS-4), uma decisão deixada para depois em B (CS-6)
+    e um item E criado na conversa, `cepa queue discuss f --verdict` imprime A em
+    "roda sem você", B em "espera você" com a pergunta fechada, e E em "mudou na
+    conversa"; hoje o subcomando não existe. · exigências de teste desde a primeira
+    rodada: teste que fica vermelho para cada ramo de erro e cada catch do diff;
+    teste que fica vermelho para cada linha de comportamento alterada; teste com
+    entrada malformada para cada entrada nova · fora do aceite: o que os outros
+    critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: D
+- id: CS-12
+  title: o comando de barra conduz a conversa pelas regras que o dono escolheu
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um teste
+    lê `common/commands/queue-discuss.md` e exige que o texto mande: (1) uma dúvida
+    por turno, aberta com pergunta fechada e recomendação, na ordem devolvida por
+    `--read`; (2) gravar cada resposta no mesmo turno, com `--record` e as palavras
+    do dono; (3) propor divisão, criação, adiamento atrás de outro ou descarte de
+    item e só executar depois do sim do dono, pelos comandos `cepa queue add`, `move`
+    e `answer`; (4) nunca mudar a ordem de prioridade; (5) não escrever código,
+    teste nem migração; (6) terminar com `--verdict`; hoje o arquivo não existe.
+    · exigências de teste desde a primeira rodada: teste que fica vermelho para
+    cada ramo de erro e cada catch do diff; teste que fica vermelho para cada linha
+    de comportamento alterada; teste com entrada malformada para cada entrada nova
+    · fora do aceite: o que os outros critérios da especificação cobrem'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: D
